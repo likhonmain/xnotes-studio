@@ -1,0 +1,1316 @@
+/* ============================================================================
+ * XNotes Studio for Obsidian — Stylesheet (Galaxy Tab S9 Android + Desktop)
+ * Uses Obsidian native theme CSS variables; adapts automatically to dark/light
+ * themes AND custom paper-luminance contrast mode.
+ * ============================================================================ */
+
+.xnotes-managed-view {
+  position: relative !important;
+  overflow: hidden;
+}
+
+.xnotes-overlay-stage.is-hidden,
+.xnotes-toolbar-host.is-hidden,
+.xnotes-selection-bar.is-hidden,
+.xnotes-presets-bar.is-hidden,
+.xnotes-format-bar.is-hidden,
+.xnotes-page-pill.is-hidden {
+  display: none !important;
+}
+
+/* --- S Pen Palm Rejection (ONLY while S Pen hovers or actively inks!) --- */
+.xnotes-pen-hover,
+.xnotes-ink-active {
+  touch-action: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+/* --- Viewport-Pinned Dual Canvas & Floating Overlay Image Stage --- */
+.xnotes-overlay-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 25;
+}
+
+.xnotes-ink-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.xnotes-base-canvas {
+  z-index: 2;
+}
+
+.xnotes-live-canvas {
+  z-index: 3;
+}
+
+.xnotes-overlay-img-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* --- Floating Overlay Images --- */
+.xnotes-overlay-img-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  transform-origin: center center;
+  border-radius: 6px;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14);
+}
+
+.xnotes-overlay-img-box.is-selected {
+  pointer-events: auto;
+  outline: 2px solid var(--interactive-accent, #3b82f6);
+  outline-offset: 2px;
+  touch-action: none;
+  z-index: 10;
+}
+
+.xnotes-img-crop-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 5px;
+}
+
+.xnotes-img-crop-frame img {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+.xnotes-img-missing {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 8px;
+  text-align: center;
+}
+
+/* Corner Resize Handles (large enough for finger & S Pen on Tab S9) */
+.xnotes-img-handle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2.5px solid var(--interactive-accent, #2563eb);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  touch-action: none;
+  z-index: 12;
+}
+
+.xnotes-handle-nw { left: -9px; top: -9px; cursor: nwse-resize; }
+.xnotes-handle-ne { right: -9px; top: -9px; cursor: nesw-resize; }
+.xnotes-handle-se { right: -9px; bottom: -9px; cursor: nwse-resize; }
+.xnotes-handle-sw { left: -9px; bottom: -9px; cursor: nesw-resize; }
+
+.xnotes-img-rotate-handle {
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--background-primary);
+  border: 2px solid var(--interactive-accent, #2563eb);
+  color: var(--interactive-accent, #2563eb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.xnotes-img-rotate-handle svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* --- Inline Blocks: Anchored Resizable Writing Spaces & Push-Text Images --- */
+.xnotes-inline-block {
+  position: relative;
+  margin: 10px 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.xnotes-writing-space {
+  width: 100%;
+  border: 1.5px dashed var(--background-modifier-border, rgba(128, 140, 160, 0.45));
+  border-radius: 10px;
+  background-color: transparent;
+  pointer-events: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease;
+}
+
+.xnotes-ws-pattern-ruled {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 27px,
+    var(--xnotes-pattern-line, rgba(128, 140, 160, 0.18)) 27px,
+    var(--xnotes-pattern-line, rgba(128, 140, 160, 0.18)) 28px
+  );
+}
+
+.xnotes-ws-pattern-grid {
+  background-image:
+    linear-gradient(to right, var(--xnotes-pattern-line, rgba(128, 140, 160, 0.16)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--xnotes-pattern-line, rgba(128, 140, 160, 0.16)) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.xnotes-ws-pattern-dots {
+  background-image: radial-gradient(
+    circle,
+    var(--xnotes-pattern-line, rgba(128, 140, 160, 0.32)) 1.2px,
+    transparent 1.2px
+  );
+  background-size: 22px 22px;
+}
+
+.xnotes-ws-badge {
+  position: absolute;
+  left: 10px;
+  top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint, rgba(128, 140, 160, 0.6));
+  pointer-events: none;
+}
+
+.xnotes-ws-delete-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0.72;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.xnotes-ws-delete-btn:hover {
+  opacity: 1;
+  color: var(--text-error, #ef4444);
+}
+
+.xnotes-ws-delete-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.xnotes-ws-resize-grip {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  width: 64px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  cursor: ns-resize;
+  touch-action: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+}
+
+.xnotes-ws-grip-bar {
+  width: 28px;
+  height: 3.5px;
+  border-radius: 2px;
+  background: var(--text-muted);
+  opacity: 0.65;
+}
+
+/* Push-Text Inline Images */
+.xnotes-inline-image-row {
+  display: flex;
+  width: 100%;
+  padding: 6px 0;
+}
+
+.xnotes-align-left { justify-content: flex-start; }
+.xnotes-align-center { justify-content: center; }
+.xnotes-align-right { justify-content: flex-end; }
+
+.xnotes-inline-image-box {
+  position: relative;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+}
+
+.xnotes-inline-image-box.is-selected {
+  outline: 2.5px solid var(--interactive-accent, #2563eb);
+  outline-offset: 2px;
+}
+
+.xnotes-inline-image-box.is-dragging {
+  opacity: 0.65;
+}
+
+.xnotes-img-move-pill {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--interactive-accent, #2563eb);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: ns-resize;
+  touch-action: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  z-index: 12;
+}
+
+.xnotes-img-move-pill svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* --- Master Floating Toolbar --- */
+.xnotes-toolbar-host {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: calc(100% - 16px);
+  pointer-events: none;
+}
+
+.xnotes-toolbar-host.is-dock-bottom {
+  top: auto;
+  bottom: 12px;
+  flex-direction: column-reverse;
+}
+
+.xnotes-toolbar-host.is-collapsed {
+  left: auto;
+  right: 14px;
+  transform: none;
+}
+
+.xnotes-toolbar-pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 8px;
+  border-radius: 26px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18);
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.xnotes-toolbar-pill::-webkit-scrollbar {
+  display: none;
+}
+
+.xnotes-tb-btn {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 18px;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.xnotes-tb-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.xnotes-tb-btn.is-active {
+  background: var(--interactive-accent, #2563eb);
+  color: var(--text-on-accent, #ffffff);
+}
+
+.xnotes-tb-btn:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.xnotes-tb-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.xnotes-tb-fab {
+  width: 42px;
+  height: 42px;
+  border-radius: 21px;
+  background: var(--interactive-accent, #2563eb);
+  color: var(--text-on-accent, #ffffff);
+}
+
+.xnotes-color-dot {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin: 0 2px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--background-modifier-border);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.xnotes-color-dot.is-active {
+  transform: scale(1.18);
+  border-color: var(--interactive-accent, #2563eb);
+  box-shadow: 0 0 0 2px var(--background-primary) inset;
+}
+
+.xnotes-bar-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--background-modifier-border);
+}
+
+/* Toolbar Popover */
+.xnotes-tb-popover {
+  pointer-events: auto;
+  margin-top: 8px;
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  width: 312px;
+  max-width: calc(100vw - 24px);
+  max-height: 62vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.xnotes-pop-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-normal);
+  margin-bottom: 2px;
+}
+
+.xnotes-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.xnotes-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.xnotes-chip {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 14px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.xnotes-chip.is-active {
+  background: var(--interactive-accent, #2563eb);
+  border-color: var(--interactive-accent, #2563eb);
+  color: var(--text-on-accent, #ffffff);
+  font-weight: 600;
+}
+
+.xnotes-swatch-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--background-modifier-border);
+  cursor: pointer;
+}
+
+.xnotes-swatch-btn.is-active {
+  border-color: var(--interactive-accent, #2563eb);
+  transform: scale(1.12);
+}
+
+.xnotes-color-input {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.xnotes-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xnotes-slider-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.xnotes-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--text-normal);
+  padding: 3px 0;
+  cursor: pointer;
+}
+
+.xnotes-segmented {
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  gap: 3px;
+}
+
+.xnotes-seg-btn {
+  flex: 1;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.xnotes-seg-btn.is-active {
+  background: var(--interactive-accent, #2563eb);
+  color: var(--text-on-accent, #ffffff);
+}
+
+.xnotes-pop-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.xnotes-pop-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.xnotes-pop-menu-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.xnotes-pop-menu-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.xnotes-pop-menu-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.xnotes-pop-danger-btn {
+  margin-top: 4px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--text-error, #ef4444);
+  background: transparent;
+  color: var(--text-error, #ef4444);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.xnotes-hm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.xnotes-hm-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+/* --- Contextual Selection Floating Action Bar --- */
+.xnotes-selection-bar {
+  position: absolute;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 20px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+}
+
+.xnotes-sel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 15px;
+  border: none;
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.xnotes-sel-btn.is-active {
+  background: var(--interactive-accent, #2563eb);
+  color: var(--text-on-accent, #ffffff);
+}
+
+.xnotes-sel-btn svg,
+.xnotes-sel-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.xnotes-sel-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 15px;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.xnotes-sel-icon-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.xnotes-sel-icon-btn.is-active {
+  background: var(--interactive-accent, #2563eb);
+  color: var(--text-on-accent, #ffffff);
+}
+
+.xnotes-sel-icon-btn.is-danger {
+  color: var(--text-error, #ef4444);
+}
+
+.xnotes-sel-dot {
+  width: 18px;
+  height: 18px;
+}
+
+/* --- Floating Text Style Presets Bar (XNotes MD Phase 10) --- */
+.xnotes-presets-bar {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 38px;
+  padding: 0 8px;
+  border-radius: 20px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  max-width: calc(100% - 20px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.xnotes-presets-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.xnotes-preset-chip {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.xnotes-preset-icon-btn {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.xnotes-preset-icon-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.xnotes-preset-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* --- Floating Keyboard-Safe Text Format Bar --- */
+.xnotes-format-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 44;
+  max-width: calc(100% - 16px);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+}
+
+.xnotes-format-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 22px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.xnotes-format-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.xnotes-fmt-btn {
+  flex: 0 0 auto;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 7px;
+  border-radius: 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.xnotes-fmt-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.xnotes-fmt-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.xnotes-fmt-accent {
+  color: var(--interactive-accent, #2563eb);
+}
+
+.xnotes-fmt-bold { font-weight: 800; }
+.xnotes-fmt-italic { font-style: italic; font-family: Georgia, serif; }
+.xnotes-fmt-underline { text-decoration: underline; }
+.xnotes-fmt-strike { text-decoration: line-through; }
+.xnotes-fmt-math { font-family: var(--font-monospace); font-weight: 700; }
+
+.xnotes-fmt-popover {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  max-width: calc(100vw - 24px);
+}
+
+/* --- Floating Page-Jump & Zoom Pill (XNotes MD Phase 10 / Notewise style) --- */
+.xnotes-page-pill {
+  position: absolute;
+  left: 14px;
+  bottom: 16px;
+  z-index: 43;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.xnotes-page-pill-fraction {
+  min-width: 48px;
+  height: 100%;
+  padding: 3px 12px;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.xnotes-page-pill-cur {
+  font-size: 12px;
+  line-height: 13px;
+  font-weight: 700;
+  color: var(--text-normal);
+}
+
+.xnotes-page-pill-bar {
+  width: 22px;
+  height: 1px;
+  margin: 2px 0;
+  background: var(--background-modifier-border);
+}
+
+.xnotes-page-pill-total {
+  font-size: 11px;
+  line-height: 12px;
+  color: var(--text-muted);
+}
+
+.xnotes-page-pill-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--background-modifier-border);
+}
+
+.xnotes-page-pill-zoom {
+  height: 100%;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* --- Paper Colors, Luminance Auto-Contrast, Patterns, Margins & Study Typography --- */
+.xnotes-view-root.xnotes-paper-custom .cm-scroller,
+.xnotes-view-root.xnotes-paper-custom .markdown-preview-view {
+  background-color: var(--xnotes-paper-bg) !important;
+  color: var(--xnotes-paper-ink) !important;
+  --text-normal: var(--xnotes-paper-ink);
+  --text-muted: var(--xnotes-paper-muted);
+  --code-background: var(--xnotes-code-bg);
+  --table-border-color: var(--xnotes-table-border);
+  --hr-color: var(--xnotes-table-border);
+}
+
+.xnotes-view-root.xnotes-paper-light .cm-inline-code,
+.xnotes-view-root.xnotes-paper-light code {
+  background-color: var(--xnotes-code-bg) !important;
+  color: var(--xnotes-paper-ink) !important;
+  border-radius: 4px;
+}
+
+.xnotes-view-root.xnotes-paper-light .inline-title {
+  color: var(--xnotes-paper-ink) !important;
+}
+
+.xnotes-view-root.xnotes-paper-light .callout {
+  mix-blend-mode: normal !important;
+  background-color: rgba(37, 99, 235, 0.09) !important;
+  border: 1px solid rgba(37, 99, 235, 0.24) !important;
+  color: var(--xnotes-paper-ink) !important;
+}
+
+.xnotes-view-root.xnotes-paper-light .callout-title,
+.xnotes-view-root.xnotes-paper-light .callout-title-inner {
+  color: #1d4ed8 !important;
+  opacity: 1 !important;
+}
+
+.xnotes-view-root.xnotes-paper-light .callout-content,
+.xnotes-view-root.xnotes-paper-light .callout-content p,
+.xnotes-view-root.xnotes-paper-light .callout-content li,
+.xnotes-view-root.xnotes-paper-light .callout-content strong {
+  color: var(--xnotes-paper-ink) !important;
+  opacity: 1 !important;
+}
+
+.xnotes-view-root.xnotes-paper-light .xnotes-writing-space {
+  border-color: rgba(30, 41, 59, 0.34);
+}
+
+.xnotes-view-root.xnotes-paper-light .xnotes-ws-badge {
+  color: rgba(30, 41, 59, 0.55);
+}
+
+.xnotes-view-root.xnotes-paper-light .xnotes-ws-resize-grip,
+.xnotes-view-root.xnotes-paper-light .xnotes-ws-delete-btn {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.22);
+  color: #334155;
+}
+
+.xnotes-view-root.xnotes-paper-light .xnotes-ws-grip-bar {
+  background: #64748b;
+}
+
+.xnotes-view-root.xnotes-paper-light blockquote {
+  border-left-color: rgba(28, 28, 28, 0.28) !important;
+  color: var(--xnotes-paper-muted) !important;
+}
+
+/* Paper Background Patterns (applied on scroller with local attachment so virtual page breaks layer cleanly!) */
+.xnotes-view-root.xnotes-pattern-ruled .cm-scroller,
+.xnotes-view-root.xnotes-pattern-ruled .markdown-preview-view {
+  background-attachment: local;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 31px,
+    var(--xnotes-pattern-line) 31px,
+    var(--xnotes-pattern-line) 32px
+  );
+}
+
+.xnotes-view-root.xnotes-pattern-grid .cm-scroller,
+.xnotes-view-root.xnotes-pattern-grid .markdown-preview-view {
+  background-attachment: local;
+  background-image:
+    linear-gradient(to right, var(--xnotes-pattern-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--xnotes-pattern-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.xnotes-view-root.xnotes-pattern-dots .cm-scroller,
+.xnotes-view-root.xnotes-pattern-dots .markdown-preview-view {
+  background-attachment: local;
+  background-image: radial-gradient(
+    circle,
+    var(--xnotes-pattern-line) 1.3px,
+    transparent 1.3px
+  );
+  background-size: 24px 24px;
+}
+
+/* Virtual Page Break Guides */
+.xnotes-view-root.xnotes-virtual-pages .cm-content,
+.xnotes-view-root.xnotes-virtual-pages .markdown-preview-sizer {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--xnotes-page-height, 1056px) - 2px),
+    rgba(99, 102, 241, 0.24) calc(var(--xnotes-page-height, 1056px) - 2px),
+    rgba(99, 102, 241, 0.24) var(--xnotes-page-height, 1056px)
+  );
+}
+
+/* Study Typography: Margins, Line Spacing, Proportional Font Scale, Compact Code & Auto-Fit Math */
+.xnotes-view-root .cm-scroller,
+.xnotes-view-root .markdown-preview-view {
+  padding-left: var(--xnotes-margin-left, 24px) !important;
+  padding-right: var(--xnotes-margin-right, 24px) !important;
+  padding-top: calc(var(--xnotes-margin-top, 24px) + 50px) !important;
+  padding-bottom: calc(var(--xnotes-margin-bottom, 24px) + 76px) !important;
+}
+
+.xnotes-view-root.xnotes-has-presets-bar .cm-scroller {
+  padding-top: calc(var(--xnotes-margin-top, 24px) + 92px) !important;
+}
+
+.xnotes-view-root .cm-content,
+.xnotes-view-root .markdown-preview-sizer {
+  line-height: var(--xnotes-line-height, 1.5);
+  font-size: calc(var(--font-text-size, 16px) * var(--xnotes-font-scale, 1));
+}
+
+.xnotes-view-root .HyperMD-codeblock,
+.xnotes-view-root pre code {
+  line-height: 1.38 !important;
+}
+
+.xnotes-view-root mjx-container[display="true"] {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}
+
+/* Custom Heading Color */
+.xnotes-view-root.xnotes-custom-heading-color .cm-header,
+.xnotes-view-root.xnotes-custom-heading-color .markdown-preview-sizer h1,
+.xnotes-view-root.xnotes-custom-heading-color .markdown-preview-sizer h2,
+.xnotes-view-root.xnotes-custom-heading-color .markdown-preview-sizer h3,
+.xnotes-view-root.xnotes-custom-heading-color .markdown-preview-sizer h4,
+.xnotes-view-root.xnotes-custom-heading-color .markdown-preview-sizer h5,
+.xnotes-view-root.xnotes-custom-heading-color .markdown-preview-sizer h6 {
+  color: var(--xnotes-heading-color) !important;
+}
+
+/* Custom Equation / MathJax Color */
+.xnotes-view-root.xnotes-custom-math-color mjx-container,
+.xnotes-view-root.xnotes-custom-math-color .cm-math {
+  color: var(--xnotes-math-color) !important;
+}
+
+/* --- Modals (Go to page, Crop, Presets, TOC, Selective Export) --- */
+.xnotes-modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.xnotes-spacer-flex {
+  flex: 1;
+}
+
+.xnotes-goto-page-modal {
+  text-align: center;
+}
+
+.xnotes-goto-field-box {
+  width: 184px;
+  margin: 14px auto 6px;
+  border-radius: 10px 10px 0 0;
+  background: rgba(59, 130, 246, 0.11);
+  overflow: hidden;
+}
+
+.xnotes-goto-input-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.xnotes-goto-input {
+  width: 72px;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  text-align: right;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.xnotes-goto-total {
+  font-size: 17px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.xnotes-goto-underline {
+  height: 2px;
+  background: var(--interactive-accent, #2563eb);
+}
+
+.xnotes-goto-underline.is-error {
+  background: var(--text-error, #ef4444);
+}
+
+.xnotes-goto-error {
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--text-error, #ef4444);
+  margin-top: 4px;
+}
+
+/* Crop Modal */
+.xnotes-crop-stage {
+  position: relative;
+  width: 100%;
+  max-height: 55vh;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #111;
+  user-select: none;
+  touch-action: none;
+}
+
+.xnotes-crop-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 55vh;
+  object-fit: contain;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.xnotes-crop-box {
+  position: absolute;
+  border: 2px solid #3b82f6;
+  background: rgba(59, 130, 246, 0.12);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+  cursor: move;
+  touch-action: none;
+}
+
+.xnotes-crop-handle {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2.5px solid #2563eb;
+  touch-action: none;
+}
+
+.xnotes-crop-nw { left: -9px; top: -9px; cursor: nwse-resize; }
+.xnotes-crop-ne { right: -9px; top: -9px; cursor: nesw-resize; }
+.xnotes-crop-se { right: -9px; bottom: -9px; cursor: nwse-resize; }
+.xnotes-crop-sw { left: -9px; bottom: -9px; cursor: nesw-resize; }
+
+/* Preset Modals */
+.xnotes-preset-preview {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  margin-bottom: 12px;
+  min-height: 44px;
+}
+
+.xnotes-field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.xnotes-field-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.xnotes-preset-mgr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.xnotes-preset-mgr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+}
+
+.xnotes-preset-mgr-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.xnotes-muted-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 10px 0;
+}
+
+/* TOC Modal */
+.xnotes-toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.xnotes-toc-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+}
+
+.xnotes-toc-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.xnotes-toc-lvl-1 { font-weight: 700; font-size: 14.5px; }
+.xnotes-toc-lvl-2 { font-weight: 600; font-size: 13.5px; }
+.xnotes-toc-page {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Selective Export Modal */
+.xnotes-export-topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.xnotes-export-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 6px 2px 10px;
+}
+
+.xnotes-export-page-card {
+  flex: 0 0 auto;
+  width: 74px;
+  height: 92px;
+  border-radius: 10px;
+  border: 2px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.xnotes-export-page-card.is-selected {
+  border-color: var(--interactive-accent, #2563eb);
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.xnotes-export-page-num {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.xnotes-export-check {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--interactive-accent, #2563eb);
+}
+
+.xnotes-export-range-input {
+  width: 100%;
+  margin: 6px 0 4px;
+}

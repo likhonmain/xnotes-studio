@@ -1,0 +1,10 @@
+{
+  "id": "xnotes-studio",
+  "name": "XNotes Studio",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "XNotes-style S Pen handwriting, drift-free flow-anchored drawings and images, writing spaces, AI Markdown/LaTeX normalization, style presets, and study paper controls for Android tablets and desktop.",
+  "author": "Likhon",
+  "authorUrl": "https://github.com/likhonmain",
+  "isDesktopOnly": false
+}

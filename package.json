@@ -1,0 +1,40 @@
+{
+  "name": "xnotes-studio",
+  "version": "1.0.0",
+  "description": "XNotes-style S Pen handwriting, drift-free flow-anchored annotations & images, writing spaces, AI Markdown/LaTeX tools, and study typography for Obsidian (Android Tablet + Desktop).",
+  "main": "main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "typecheck": "tsc -noEmit -skipLibCheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "deploy": "powershell -ExecutionPolicy Bypass -File scripts/deploy-to-vault.ps1"
+  },
+  "keywords": [
+    "obsidian",
+    "plugin",
+    "handwriting",
+    "spen",
+    "stylus",
+    "xnotes",
+    "annotations",
+    "markdown",
+    "latex",
+    "android"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@codemirror/language": "^6.10.2",
+    "@codemirror/state": "^6.4.1",
+    "@codemirror/view": "^6.28.0",
+    "@lezer/common": "^1.2.1",
+    "@types/node": "^22.0.0",
+    "builtin-modules": "^4.0.0",
+    "esbuild": "^0.24.0",
+    "happy-dom": "^15.7.4",
+    "obsidian": "latest",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4"
+  }
+}
