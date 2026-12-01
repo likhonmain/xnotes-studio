@@ -63,7 +63,9 @@ import {
 } from "../ink/renderer";
 import {
   extractCoalescedEvents,
+  isPenSideButtonRaw,
   isStylusEvent,
+  STYLUS_BTN_MASK,
   StylusButtonLatch,
 } from "../ink/stylus";
 import {
@@ -89,6 +91,7 @@ import {
 } from "../media/ImageHelper";
 import { FloatingPageIndicator } from "../ui/FloatingPageIndicator";
 import { FloatingToolbar } from "../ui/FloatingToolbar";
+import { setSafeIcon } from "../ui/icons";
 import {
   applyPageStyleToView,
   clearPageStyleFromView,
@@ -138,6 +141,7 @@ export class NoteController {
   private formatBar: TextFormatBar;
   private presetsBar: TextPresetsBar;
   private pageIndicator: FloatingPageIndicator;
+  private headerToggleEl: HTMLElement | null = null;
 
   // Selection state (covers strokes, shapes, overlay images, AND 1-tap inline images)
   private selectedIds = new Set<string>();
@@ -145,6 +149,7 @@ export class NoteController {
 
   // Active pointer interaction state
   private activePointerId: number | null = null;
+  private activePointerIsStylus = false;
   private activeMode:
     | "draw"
     | "shape"
@@ -166,6 +171,13 @@ export class NoteController {
   private lassoMoved = false;
   private eraserCursor: { x: number; y: number; r: number } | null = null;
   private erasePushedHistory = false;
+  private fallbackErasing = false;
+  private touchPtrs = new Set<number>();
+  private lastPenClientX = 0;
+  private lastPenClientY = 0;
+  private hasPenXY = false;
+  private lastSideEraseClientXY: { x: number; y: number; t: number } | null = null;
+  private blackoutEraseStart: { x: number; y: number; t: number } | null = null;
   private laserTrail: Array<{ x: number; y: number; alpha: number; ts: number }> = [];
   private laserRaf = 0;
 
@@ -196,10 +208,19 @@ export class NoteController {
 
   // Bound DOM listeners for deterministic cleanup
   private boundOnScroll: () => void;
+  private boundOnWinPointer: (e: PointerEvent) => void;
+  private boundOnPointerRawUpdate: (e: PointerEvent) => void;
+  private boundOnWinMouseMove: (e: MouseEvent) => void;
+  private boundOnWinContextMenu: (e: MouseEvent) => void;
+  private boundOnWinBlur: () => void;
+  private boundOnVisibilityChange: () => void;
   private boundOnPointerDown: (e: PointerEvent) => void;
-  private boundOnPointerMove: (e: PointerEvent) => void;
-  private boundOnPointerUp: (e: PointerEvent) => void;
+  private boundOnPointerLeave: (e: PointerEvent) => void;
+  private boundOnMouseDown: (e: MouseEvent) => void;
+  private boundOnSuppressNative: (e: Event) => void;
   private boundOnTouchStart: (e: TouchEvent) => void;
+  private boundOnTouchMove: (e: TouchEvent) => void;
+  private boundOnTouchEnd: () => void;
   private boundOnContextMenu: (e: MouseEvent) => void;
   private boundOnKeyDown: (e: KeyboardEvent) => void;
   private boundOnKeyUp: (e: KeyboardEvent) => void;
@@ -212,6 +233,12 @@ export class NoteController {
     private readonly bridge: PluginBridge
   ) {
     this.stylusLatch = new StylusButtonLatch(() => {
+      if (!this.stylusLatch.held && this.activeMode !== "erase" && !this.fallbackErasing) {
+        if (this.eraserCursor) {
+          this.eraserCursor = null;
+          this.scheduleRender();
+        }
+      }
       this.toolbar.render();
     });
 
@@ -332,44 +359,101 @@ export class NoteController {
       onResetZoom: () => this.resetFontScale(),
     });
 
-    // Bind event listeners
+    // Native Obsidian Note Header Toggle Icon (sits right next to Reading View icon to close/reopen anytime!)
+    try {
+      const actionEl = this.view.addAction(
+        "pen-tool",
+        "Toggle XNotes Studio toolbar",
+        () => {
+          const cur = this.bridge.getSettings();
+          if (!cur.toolbarVisible) {
+            void this.bridge.updateSettings({
+              toolbarVisible: true,
+              toolbarCollapsed: false,
+            });
+          } else if (cur.toolbarCollapsed) {
+            void this.bridge.updateSettings({ toolbarCollapsed: false });
+          } else {
+            void this.bridge.updateSettings({
+              toolbarVisible: false,
+              toolbarCollapsed: false,
+              activeTool: "text",
+            });
+          }
+        }
+      );
+      if (!actionEl.querySelector("svg")) {
+        setSafeIcon(actionEl, "pen-tool");
+      }
+      actionEl.addClass("xnotes-header-toggle");
+      this.headerToggleEl = actionEl;
+    } catch {
+      this.headerToggleEl = null;
+    }
+
+    // Bind event listeners (full Samsung Galaxy Tab S9 One UI / Android WebView S Pen stack)
     this.boundOnScroll = () => this.scheduleRender();
+    this.boundOnWinPointer = (e) => this.handleWindowPointer(e);
+    this.boundOnPointerRawUpdate = (e) => this.handlePointerRawUpdate(e);
+    this.boundOnWinMouseMove = (e) => this.handleWindowMouseMove(e);
+    this.boundOnWinContextMenu = (e) => this.handleWindowContextMenu(e);
+    this.boundOnWinBlur = () => this.resetTransientStylusState();
+    this.boundOnVisibilityChange = () => {
+      if (document.hidden) this.resetTransientStylusState();
+    };
     this.boundOnPointerDown = (e) => this.handlePointerDown(e);
-    this.boundOnPointerMove = (e) => this.handlePointerMove(e);
-    this.boundOnPointerUp = (e) => this.handlePointerUp(e);
+    this.boundOnPointerLeave = (e) => this.handlePointerLeave(e);
+    this.boundOnMouseDown = (e) => this.handleMouseDown(e);
+    this.boundOnSuppressNative = (e) => this.handleSuppressNative(e);
     this.boundOnTouchStart = (e) => this.handleTouchStart(e);
+    this.boundOnTouchMove = (e) => this.handleTouchMove(e);
+    this.boundOnTouchEnd = () => this.commitFallbackEraseIfNeeded();
     this.boundOnContextMenu = (e) => this.handleContextMenu(e);
     this.boundOnKeyDown = (e) => this.handleKeyDown(e);
     this.boundOnKeyUp = (e) => this.handleKeyUp(e);
     this.boundOnPaste = (e) => this.handlePaste(e);
 
+    // Observe stylus button state across the entire window (never feed pointerrawupdate into latch!)
+    for (const ev of ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerout"] as const) {
+      window.addEventListener(ev, this.boundOnWinPointer as EventListener, {
+        capture: true,
+        passive: false,
+      });
+    }
+    window.addEventListener(
+      "pointerrawupdate",
+      this.boundOnPointerRawUpdate as EventListener,
+      { capture: true, passive: false }
+    );
+    window.addEventListener("mousemove", this.boundOnWinMouseMove, { capture: true });
+    window.addEventListener("contextmenu", this.boundOnWinContextMenu, { capture: true });
+    window.addEventListener("keydown", this.boundOnKeyDown, { capture: true });
+    window.addEventListener("keyup", this.boundOnKeyUp, { capture: true });
+    window.addEventListener("blur", this.boundOnWinBlur);
+    document.addEventListener("visibilitychange", this.boundOnVisibilityChange);
+
     contentHost.addEventListener("pointerdown", this.boundOnPointerDown, {
       capture: true,
       passive: false,
     });
-    window.addEventListener("pointermove", this.boundOnPointerMove, {
-      capture: true,
-      passive: false,
-    });
-    window.addEventListener("pointerrawupdate", this.boundOnPointerMove as EventListener, {
-      capture: true,
-      passive: false,
-    });
-    window.addEventListener("pointerup", this.boundOnPointerUp, {
-      capture: true,
-    });
-    window.addEventListener("pointercancel", this.boundOnPointerUp, {
-      capture: true,
-    });
+    contentHost.addEventListener("pointerleave", this.boundOnPointerLeave);
+    contentHost.addEventListener("mousedown", this.boundOnMouseDown, { capture: true });
+    contentHost.addEventListener("auxclick", this.boundOnSuppressNative, { capture: true });
+    contentHost.addEventListener("dragstart", this.boundOnSuppressNative, { capture: true });
+    contentHost.addEventListener("selectstart", this.boundOnSuppressNative, { capture: true });
     contentHost.addEventListener("touchstart", this.boundOnTouchStart, {
       capture: true,
       passive: false,
     });
+    contentHost.addEventListener("touchmove", this.boundOnTouchMove, {
+      capture: true,
+      passive: false,
+    });
+    contentHost.addEventListener("touchend", this.boundOnTouchEnd, { capture: true });
+    contentHost.addEventListener("touchcancel", this.boundOnTouchEnd, { capture: true });
     contentHost.addEventListener("contextmenu", this.boundOnContextMenu, {
       capture: true,
     });
-    window.addEventListener("keydown", this.boundOnKeyDown);
-    window.addEventListener("keyup", this.boundOnKeyUp);
     contentHost.addEventListener("paste", this.boundOnPaste, { capture: true });
 
     this.resizeObserver = new ResizeObserver(() => {
@@ -621,21 +705,31 @@ export class NoteController {
 
   private syncChromeVisibility(): void {
     const s = this.bridge.getSettings();
+    const toolbarOpen = s.toolbarVisible && !s.toolbarCollapsed;
     const inTextMode = s.activeTool === "text" && !this.isReadingMode;
     const inLassoMode = s.activeTool === "lasso" && !this.isReadingMode;
-    const showTextBars = inTextMode || (inLassoMode && this.isEditorFocused());
+    const showTextBars =
+      toolbarOpen && (inTextMode || (inLassoMode && this.isEditorFocused()));
 
     const showFormat = s.showTextFormatBar && showTextBars;
     const showPresets = s.showTextPresetsBar && showTextBars;
     this.formatBar.setVisible(showFormat);
     this.presetsBar.setVisible(showPresets);
+    this.view.contentEl.toggleClass(
+      "xnotes-has-toolbar",
+      toolbarOpen && s.toolbarDock !== "bottom"
+    );
     this.view.contentEl.toggleClass("xnotes-has-presets-bar", showPresets);
-    this.pageIndicator.setVisible(s.showFloatingPageIndicator);
+    this.pageIndicator.setVisible(s.showFloatingPageIndicator && s.toolbarVisible);
+    this.headerToggleEl?.toggleClass("is-active", s.toolbarVisible);
+    if (!s.toolbarVisible && (this.selectedIds.size > 0 || this.selectedInlineBlockId !== null)) {
+      this.clearSelection();
+    }
 
     // Lift page indicator cleanly above floating format bar or bottom-docked toolbar
     let bottomPx = 16;
-    if (s.showTextFormatBar && showTextBars) bottomPx += 54;
-    if (s.toolbarVisible && !s.toolbarCollapsed && s.toolbarDock === "bottom") {
+    if (showFormat) bottomPx += 54;
+    if (toolbarOpen && s.toolbarDock === "bottom") {
       bottomPx += 56;
     }
     this.pageIndicator.setBottomOffset(bottomPx);
@@ -1063,10 +1157,340 @@ export class NoteController {
     return false;
   }
 
-  private handleTouchStart(e: TouchEvent): void {
-    // Active palm rejection: suppress accidental palm touches while S Pen is actively writing!
-    if (this.activePointerId !== null && this.activeMode !== null) {
+  private isViewVisibleOnScreen(): boolean {
+    if (this.destroyed || !this.view.contentEl.isConnected) return false;
+    const rect = this.view.contentEl.getBoundingClientRect();
+    return rect.width > 20 && rect.height > 20;
+  }
+
+  private isPointInContentHost(
+    clientX: number,
+    clientY: number,
+    target: EventTarget | null
+  ): boolean {
+    if (!this.isViewVisibleOnScreen()) return false;
+    if (this.isClickingPluginUi(target)) return false;
+    const rect = this.view.contentEl.getBoundingClientRect();
+    return (
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom
+    );
+  }
+
+  private resetTransientStylusState(): void {
+    this.stylusLatch.reset();
+    this.touchPtrs.clear();
+    this.lastSideEraseClientXY = null;
+    this.blackoutEraseStart = null;
+    this.commitFallbackEraseIfNeeded();
+    if (this.eraserCursor && this.activeMode !== "erase") {
+      this.eraserCursor = null;
+      this.scheduleRender();
+    }
+  }
+
+  private commitFallbackEraseIfNeeded(): void {
+    if (!this.fallbackErasing && !this.erasePushedHistory) return;
+    if (this.activePointerId !== null && this.activeMode === "erase") return;
+    this.fallbackErasing = false;
+    this.lastSideEraseClientXY = null;
+    this.eraserCursor = null;
+    if (this.erasePushedHistory && this.doc && this.filePath) {
+      this.store.setDoc(this.filePath, this.doc, true);
+      this.toolbar.render();
+    }
+    this.erasePushedHistory = false;
+    this.scheduleRender();
+  }
+
+  private handleWindowPointer(e: PointerEvent): void {
+    if (this.destroyed || !this.doc) return;
+    const settings = this.bridge.getSettings();
+
+    if (e.pointerType === "touch") {
+      if (e.type === "pointerdown") {
+        this.touchPtrs.add(e.pointerId);
+      } else if (e.type === "pointerup" || e.type === "pointercancel") {
+        this.touchPtrs.delete(e.pointerId);
+      }
+    }
+
+    const stylus = isStylusEvent(e);
+    if (
+      stylus &&
+      e.type === "pointerout" &&
+      !e.relatedTarget &&
+      !this.activePointerIsStylus &&
+      e.buttons === 0
+    ) {
+      this.stylusLatch.reset();
+      this.hasPenXY = false;
+      this.commitFallbackEraseIfNeeded();
+      if (this.eraserCursor && this.activeMode !== "erase") {
+        this.eraserCursor = null;
+        this.scheduleRender();
+      }
+      return;
+    }
+
+    if (e.pointerType !== "touch" || this.stylusLatch.held) {
+      if (e.type === "pointermove" || e.type === "pointerdown") {
+        this.lastPenClientX = e.clientX;
+        this.lastPenClientY = e.clientY;
+        this.hasPenXY = true;
+      } else if (e.type === "pointerout" && !e.relatedTarget) {
+        this.hasPenXY = false;
+      }
+    }
+
+    // Feed all standard pointer lifecycle events (never pointerrawupdate!) into StylusButtonLatch
+    this.stylusLatch.onPointer(e, settings.sideButtonAction);
+
+    // Live hover eraser ring preview whenever S Pen side button (or Eraser tool) hovers over this note
+    if (
+      this.activePointerId === null &&
+      stylus &&
+      this.hasPenXY &&
+      !this.isReadingMode
+    ) {
+      const eff = this.effectiveToolForEvent(e, settings);
+      if (
+        eff === "eraser" &&
+        this.isPointInContentHost(this.lastPenClientX, this.lastPenClientY, e.target)
+      ) {
+        const pt = this.clientToContentPt(this.lastPenClientX, this.lastPenClientY);
+        if (pt) {
+          this.eraserCursor = { x: pt.x, y: pt.y, r: settings.eraserRadiusPx };
+          const vp = this.computeViewportTransform();
+          if (vp) this.renderLiveLayer(vp, settings);
+        }
+      } else if (this.eraserCursor && !this.fallbackErasing) {
+        this.eraserCursor = null;
+        const vp = this.computeViewportTransform();
+        if (vp) this.renderLiveLayer(vp, settings);
+      }
+    }
+
+    if (e.type === "pointermove") {
+      this.handlePointerMove(e);
+    } else if (e.type === "pointerup" || e.type === "pointercancel") {
+      this.handlePointerUp(e);
+    }
+  }
+
+  private handlePointerRawUpdate(e: PointerEvent): void {
+    // Only harvest ultra-high-frequency 240Hz samples while actively drawing strokes;
+    // NEVER feed pointerrawupdate into StylusButtonLatch (its rapid hover frames trip zeroMoveCount!).
+    if (
+      this.destroyed ||
+      !this.doc ||
+      this.activeMode !== "draw" ||
+      this.activePointerId === null ||
+      e.pointerId !== this.activePointerId
+    ) {
+      return;
+    }
+    const settings = this.bridge.getSettings();
+    const events = extractCoalescedEvents(e);
+    for (const ev of events) {
+      const pt = this.clientToContentPt(ev.clientX, ev.clientY);
+      if (!pt) continue;
+      let finalY = pt.y;
+      if (
+        this.activeStrokeTool === "highlighter" &&
+        settings.highlighterStraightSnap &&
+        this.activeStrokePoints.length > 0
+      ) {
+        finalY = this.activeStrokePoints[0].y;
+      }
+      this.activeStrokePoints.push({
+        x: pt.x,
+        y: finalY,
+        p: ev.pressure > 0 ? ev.pressure : 0.5,
+        t: performance.now(),
+      });
+    }
+    const vp = this.computeViewportTransform();
+    if (vp) this.renderLiveLayer(vp, settings);
+  }
+
+  /**
+   * Samsung Galaxy Tab S9 One UI Fallback A:
+   * Some Android WebView builds emit legacy `mousemove` (dropping `pointermove`) while
+   * dragging the S Pen on glass with `BUTTON_STYLUS_PRIMARY` held.
+   */
+  private handleWindowMouseMove(e: MouseEvent): void {
+    if (this.destroyed || !this.doc) return;
+    const settings = this.bridge.getSettings();
+    if (settings.sideButtonAction !== "eraser-hold") return;
+    if (!this.stylusLatch.held && (e.buttons & STYLUS_BTN_MASK) === 0) return;
+    if (this.isReadingMode && !settings.enableInReadingView) return;
+    if (!this.isPointInContentHost(e.clientX, e.clientY, e.target)) return;
+
+    this.lastPenClientX = e.clientX;
+    this.lastPenClientY = e.clientY;
+    this.hasPenXY = true;
+
+    const now = performance.now();
+    if (
+      this.lastSideEraseClientXY &&
+      now - this.lastSideEraseClientXY.t < 16 &&
+      Math.hypot(
+        e.clientX - this.lastSideEraseClientXY.x,
+        e.clientY - this.lastSideEraseClientXY.y
+      ) < 2
+    ) {
+      return;
+    }
+
+    this.fallbackErasing = true;
+    this.sweepEraseClient(e.clientX, e.clientY, settings);
+  }
+
+  /**
+   * Samsung Galaxy Tab S9 One UI Fallback C:
+   * On One UI builds that tag S-Pen-button contact with proprietary action codes (211/213/212),
+   * Android's ViewGroup swallows the drag and emits a single `contextmenu` (often at 0,0) on lift,
+   * followed ~15ms later by `pointermove` at the lift XY. Capture the start XY so that lift
+   * `pointermove` sweeps the entire drag line cleanly!
+   */
+  private handleWindowContextMenu(e: MouseEvent): void {
+    if (this.destroyed || !this.doc || !this.isViewVisibleOnScreen()) return;
+    const settings = this.bridge.getSettings();
+    if (settings.sideButtonAction === "eraser-hold") {
+      const now = performance.now();
+      if (this.lastSideEraseClientXY && now - this.lastSideEraseClientXY.t < 3500) {
+        this.blackoutEraseStart = {
+          x: this.lastSideEraseClientXY.x,
+          y: this.lastSideEraseClientXY.y,
+          t: now,
+        };
+      } else if (this.hasPenXY && this.stylusLatch.held) {
+        this.blackoutEraseStart = {
+          x: this.lastPenClientX,
+          y: this.lastPenClientY,
+          t: now,
+        };
+      }
+    }
+    if (
+      this.stylusLatch.held ||
+      this.activePointerIsStylus ||
+      (this.activePointerId !== null && this.activeMode !== null)
+    ) {
+      if (!this.isClickingPluginUi(e.target)) {
+        e.preventDefault();
+      }
+    }
+  }
+
+  private handlePointerLeave(e: PointerEvent): void {
+    if (isStylusEvent(e) && !this.activePointerIsStylus) {
+      if (e.buttons === 0) {
+        this.stylusLatch.reset();
+        this.commitFallbackEraseIfNeeded();
+      }
+      if (!this.stylusLatch.held && this.eraserCursor && this.activeMode !== "erase") {
+        this.eraserCursor = null;
+        this.scheduleRender();
+      }
+    }
+  }
+
+  private handleMouseDown(e: MouseEvent): void {
+    if (this.destroyed || !this.doc) return;
+    const settings = this.bridge.getSettings();
+    if (
+      (settings.activeTool !== "text" || this.stylusLatch.held) &&
+      !this.isClickingPluginUi(e.target) &&
+      this.isPointInContentHost(e.clientX, e.clientY, e.target)
+    ) {
       e.preventDefault();
+    }
+  }
+
+  private handleSuppressNative(e: Event): void {
+    if (this.destroyed) return;
+    const settings = this.bridge.getSettings();
+    if (
+      (settings.activeTool !== "text" ||
+        this.stylusLatch.held ||
+        this.activePointerIsStylus) &&
+      !this.isClickingPluginUi(e.target)
+    ) {
+      e.preventDefault();
+    }
+  }
+
+  private handleTouchStart(e: TouchEvent): void {
+    if (this.destroyed || !this.doc) return;
+    const settings = this.bridge.getSettings();
+    // Samsung One UI Fallback B: S Pen side-button contact emitted as TouchEvent (with 0 fingers down)
+    if (
+      settings.sideButtonAction === "eraser-hold" &&
+      this.stylusLatch.held &&
+      this.touchPtrs.size === 0 &&
+      !this.isClickingPluginUi(e.target)
+    ) {
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      if (e.touches.length >= 1) {
+        const t = e.touches[0];
+        if (this.isPointInContentHost(t.clientX, t.clientY, t.target)) {
+          this.lastPenClientX = t.clientX;
+          this.lastPenClientY = t.clientY;
+          this.hasPenXY = true;
+          this.fallbackErasing = true;
+          this.sweepEraseClient(t.clientX, t.clientY, settings);
+        }
+      }
+      return;
+    }
+
+    // Active palm rejection: suppress accidental palm touches while S Pen is actively writing!
+    if (
+      this.activePointerIsStylus ||
+      (this.activePointerId !== null && this.activeMode !== null)
+    ) {
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  private handleTouchMove(e: TouchEvent): void {
+    if (this.destroyed || !this.doc) return;
+    const settings = this.bridge.getSettings();
+    // Samsung One UI Fallback B: S Pen side-button drag emitted as touchmove
+    if (
+      settings.sideButtonAction === "eraser-hold" &&
+      this.stylusLatch.held &&
+      this.touchPtrs.size === 0 &&
+      !this.isClickingPluginUi(e.target)
+    ) {
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      if (e.touches.length >= 1) {
+        const t = e.touches[0];
+        if (this.isPointInContentHost(t.clientX, t.clientY, t.target)) {
+          this.lastPenClientX = t.clientX;
+          this.lastPenClientY = t.clientY;
+          this.hasPenXY = true;
+          this.fallbackErasing = true;
+          this.sweepEraseClient(t.clientX, t.clientY, settings);
+        }
+      }
+      return;
+    }
+
+    if (
+      this.activePointerIsStylus ||
+      (e.touches.length < 2 &&
+        this.activePointerId !== null &&
+        this.activeMode !== null)
+    ) {
+      if (e.cancelable) e.preventDefault();
       e.stopPropagation();
     }
   }
@@ -1075,6 +1499,7 @@ export class NoteController {
     const settings = this.bridge.getSettings();
     if (
       this.stylusLatch.held ||
+      this.activePointerIsStylus ||
       (this.activePointerId !== null && this.activeMode !== null) ||
       (settings.activeTool !== "text" &&
         settings.sideButtonAction !== "none" &&
@@ -1108,6 +1533,9 @@ export class NoteController {
 
   private handleKeyUp(e: KeyboardEvent): void {
     this.stylusLatch.onKey(e, false, this.bridge.getSettings().sideButtonAction);
+    if (!this.stylusLatch.held) {
+      this.commitFallbackEraseIfNeeded();
+    }
   }
 
   private handlePointerDown(e: PointerEvent): void {
@@ -1128,13 +1556,42 @@ export class NoteController {
     }
 
     const tool = this.effectiveToolForEvent(e, settings);
+    const stylus = isStylusEvent(e);
 
-    // Ignore pure air-hover side-button `pointerdown` (pressure === 0 on stylus)
-    if (isStylusEvent(e) && e.pressure === 0 && e.pointerType !== "eraser") {
+    // Samsung Galaxy Tab S9: holding the S Pen side button while hovering (`pressure === 0`)
+    // emits `pointerdown` / `pointermove` with `isPenSideButtonRaw(e) === true` and often NEVER
+    // emits a second `pointerdown` when touching the glass. Engage eraser immediately on air hold!
+    const sideBtnAirHold =
+      stylus &&
+      e.pressure === 0 &&
+      settings.sideButtonAction === "eraser-hold" &&
+      isPenSideButtonRaw(e);
+
+    if (stylus && e.pressure === 0 && e.pointerType !== "eraser" && !sideBtnAirHold) {
       if (tool !== "text") {
         this.armPenHoverPalmRejection(settings);
       }
       return;
+    }
+
+    // Palm rejection: ignore finger touches while an S Pen stroke/erase is underway
+    if (e.pointerType === "touch" && this.activePointerIsStylus && this.activePointerId !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
+    // If stylus was already active (e.g. air-hover erase transitioning to glass contact with
+    // a new pointerId), cleanly hand off without resetting StylusButtonLatch!
+    if (this.activePointerId !== null && stylus) {
+      if (e.pointerId !== this.activePointerId) {
+        this.finishActivePointer(e, true, false);
+      } else if (this.activeMode === "erase" && tool === "eraser") {
+        e.preventDefault();
+        e.stopPropagation();
+        this.sweepEraseClient(e.clientX, e.clientY, settings);
+        return;
+      }
     }
 
     if (!this.shouldInterceptPointer(e, tool, settings)) {
@@ -1168,6 +1625,7 @@ export class NoteController {
     e.stopPropagation();
 
     this.activePointerId = e.pointerId;
+    this.activePointerIsStylus = stylus;
     this.scrollEl?.classList.add("xnotes-ink-active");
 
     if (tool === "pen" || tool === "highlighter") {
@@ -1199,9 +1657,7 @@ export class NoteController {
       this.clearSelection();
       this.activeMode = "erase";
       this.erasePushedHistory = false;
-      this.eraserCursor = { x: pt.x, y: pt.y, r: settings.eraserRadiusPx };
-      this.performEraseAt(pt, settings);
-      this.scheduleRender();
+      this.sweepEraseClient(e.clientX, e.clientY, settings);
       return;
     }
 
@@ -1260,21 +1716,40 @@ export class NoteController {
   private handlePointerMove(e: PointerEvent): void {
     if (this.destroyed || !this.doc) return;
     const settings = this.bridge.getSettings();
-    this.stylusLatch.onPointer(e, settings.sideButtonAction);
+    const stylus = isStylusEvent(e);
 
-    // S Pen hovering in air -> enable preemptive palm rejection (`touch-action: none`)
-    if (
-      isStylusEvent(e) &&
-      e.pressure === 0 &&
-      this.activePointerId === null
-    ) {
-      const tool = this.effectiveToolForEvent(e, settings);
-      if (tool !== "text") {
-        this.armPenHoverPalmRejection(settings);
+    // 1. Samsung One UI 211/213/212 blackout recovery:
+    // If One UI swallowed a button-held drag and fired `contextmenu` on lift, the very first
+    // `pointermove` after lift arrives here with the lift XY -> sweep-erase the full line!
+    if (this.blackoutEraseStart && stylus) {
+      const start = this.blackoutEraseStart;
+      this.blackoutEraseStart = null;
+      if (
+        performance.now() - start.t < 2500 &&
+        this.isPointInContentHost(e.clientX, e.clientY, e.target)
+      ) {
+        this.eraseClientSegment(start.x, start.y, e.clientX, e.clientY, settings);
+        if (this.erasePushedHistory && this.filePath) {
+          this.store.setDoc(this.filePath, this.doc, true);
+          this.toolbar.render();
+          this.erasePushedHistory = false;
+        }
+        if (e.pressure === 0 && !isPenSideButtonRaw(e)) {
+          this.lastSideEraseClientXY = null;
+          this.fallbackErasing = false;
+          if (this.activePointerId !== null) {
+            this.finishActivePointer(e, false);
+          } else {
+            this.eraserCursor = null;
+            this.scheduleRender();
+          }
+          this.stylusLatch.reset();
+          return;
+        }
       }
-      return;
     }
 
+    // Track tap vs drag on unselected overlay images
     if (
       this.overlayTapCandidate &&
       e.pointerId === this.overlayTapCandidate.pointerId
@@ -1289,11 +1764,110 @@ export class NoteController {
       }
     }
 
-    if (this.activePointerId === null || e.pointerId !== this.activePointerId) {
+    // 2. Start erasing/drawing directly on `pointermove` when physical contact (`pressure > 0`)
+    // or S Pen side-button hold (`isPenSideButtonRaw(e)`) begins without a fresh `pointerdown`!
+    if (this.activePointerId === null && stylus) {
+      const sideBtnAirHold =
+        settings.sideButtonAction === "eraser-hold" && isPenSideButtonRaw(e);
+      if (e.pressure > 0 || sideBtnAirHold) {
+        const moveTool = this.effectiveToolForEvent(e, settings);
+        if (
+          moveTool !== "text" &&
+          this.isPointInContentHost(e.clientX, e.clientY, e.target)
+        ) {
+          this.handlePointerDown(e);
+          return;
+        }
+      }
+      // Pure idle air hover -> arm preemptive palm rejection (`touch-action: none`)
+      if (e.pressure === 0) {
+        const hoverTool = this.effectiveToolForEvent(e, settings);
+        if (hoverTool !== "text") {
+          this.armPenHoverPalmRejection(settings);
+        }
+      }
+      return;
+    }
+
+    if (this.activePointerId === null) {
+      return;
+    }
+
+    // 3. Seamless handoff across Samsung One UI 200ms split segments (new pointerId mid-drag)
+    if (e.pointerId !== this.activePointerId) {
+      if (stylus && (e.pressure > 0 || isPenSideButtonRaw(e))) {
+        this.activePointerId = e.pointerId;
+        this.activePointerIsStylus = true;
+      } else {
+        return;
+      }
+    }
+
+    // 4. End active stylus gesture cleanly when pen lifts into idle hover (even if pointerup dropped)
+    if (
+      this.activePointerIsStylus &&
+      e.pressure === 0 &&
+      !isPenSideButtonRaw(e) &&
+      !this.stylusLatch.held
+    ) {
+      this.finishActivePointer(e, false);
       return;
     }
 
     e.preventDefault();
+
+    // 5. Mid-stroke S Pen side-button press/release switches dynamically between Draw <-> Erase!
+    if (stylus) {
+      const liveTool = this.effectiveToolForEvent(e, settings);
+      if (this.activeMode === "draw" && liveTool === "eraser") {
+        // Commit stroke if substantial, discard accidental 1-tap dot (< 3px)
+        const pts = this.activeStrokePoints;
+        this.activeStrokePoints = [];
+        const provider = this.getActiveProvider();
+        if (pts.length >= 2 && provider) {
+          const span = Math.hypot(
+            pts[pts.length - 1].x - pts[0].x,
+            pts[pts.length - 1].y - pts[0].y
+          );
+          if (span >= 3) {
+            this.commitDrawnStroke(pts, this.activeStrokeTool, settings, provider);
+          }
+        }
+        this.activeMode = "erase";
+        this.erasePushedHistory = false;
+        this.lastSideEraseClientXY = null;
+      } else if (
+        this.activeMode === "erase" &&
+        liveTool !== "eraser" &&
+        e.pressure > 0
+      ) {
+        if (this.erasePushedHistory && this.filePath) {
+          this.store.setDoc(this.filePath, this.doc, true);
+          this.toolbar.render();
+        }
+        this.erasePushedHistory = false;
+        this.lastSideEraseClientXY = null;
+        this.eraserCursor = null;
+        if (liveTool === "pen" || liveTool === "highlighter") {
+          const startPt = this.clientToContentPt(e.clientX, e.clientY);
+          if (startPt) {
+            this.activeMode = "draw";
+            this.activeStrokeTool = liveTool;
+            this.activeStrokePoints = [
+              {
+                x: startPt.x,
+                y: startPt.y,
+                p: e.pressure > 0 ? e.pressure : 0.5,
+                t: performance.now(),
+              },
+            ];
+            this.scheduleRender();
+            return;
+          }
+        }
+      }
+    }
+
     const events = extractCoalescedEvents(e);
 
     if (this.activeMode === "draw") {
@@ -1320,6 +1894,13 @@ export class NoteController {
       return;
     }
 
+    if (this.activeMode === "erase") {
+      for (const ev of events) {
+        this.sweepEraseClient(ev.clientX, ev.clientY, settings);
+      }
+      return;
+    }
+
     const pt = this.clientToContentPt(e.clientX, e.clientY);
     if (!pt) return;
 
@@ -1327,16 +1908,6 @@ export class NoteController {
       this.activeShapeEnd = pt;
       const vp = this.computeViewportTransform();
       if (vp) this.renderLiveLayer(vp, settings);
-      return;
-    }
-
-    if (this.activeMode === "erase") {
-      this.eraserCursor = { x: pt.x, y: pt.y, r: settings.eraserRadiusPx };
-      for (const ev of events) {
-        const ep = this.clientToContentPt(ev.clientX, ev.clientY);
-        if (ep) this.performEraseAt(ep, settings);
-      }
-      this.scheduleRender();
       return;
     }
 
@@ -1380,8 +1951,6 @@ export class NoteController {
 
   private handlePointerUp(e: PointerEvent): void {
     if (this.destroyed) return;
-    const settings = this.bridge.getSettings();
-    this.stylusLatch.onPointer(e, settings.sideButtonAction);
 
     if (
       this.overlayTapCandidate &&
@@ -1399,13 +1968,35 @@ export class NoteController {
     }
 
     if (this.activePointerId === null || e.pointerId !== this.activePointerId) {
+      if (this.fallbackErasing && !this.stylusLatch.held) {
+        this.commitFallbackEraseIfNeeded();
+      }
       return;
     }
 
+    const stillHoverBtn =
+      isStylusEvent(e) && (e.buttons & STYLUS_BTN_MASK) !== 0;
+    this.finishActivePointer(e, stillHoverBtn);
+  }
+
+  private finishActivePointer(
+    _e: PointerEvent,
+    keepHoverBtn: boolean,
+    notifyLatchEndContact = true
+  ): void {
+    const settings = this.bridge.getSettings();
     const mode = this.activeMode;
+    const wasStylus = this.activePointerIsStylus;
     this.activePointerId = null;
+    this.activePointerIsStylus = false;
     this.activeMode = null;
+    this.lastSideEraseClientXY = null;
+    this.fallbackErasing = false;
     this.scrollEl?.classList.remove("xnotes-ink-active");
+
+    if (wasStylus && notifyLatchEndContact) {
+      this.stylusLatch.endContact(keepHoverBtn);
+    }
 
     if (!this.doc) return;
     const provider = this.getActiveProvider();
@@ -1433,7 +2024,9 @@ export class NoteController {
     }
 
     if (mode === "erase") {
-      this.eraserCursor = null;
+      if (!keepHoverBtn && !this.stylusLatch.held) {
+        this.eraserCursor = null;
+      }
       if (this.erasePushedHistory && this.filePath) {
         this.store.setDoc(this.filePath, this.doc, true);
         this.toolbar.render();
@@ -1473,6 +2066,54 @@ export class NoteController {
       if (this.filePath) this.store.setDoc(this.filePath, this.doc, true);
       this.toolbar.render();
       this.scheduleRender();
+    }
+  }
+
+  /** Sweeps eraser along client coordinates (interpolating every ~6px so fast moves & One UI blackouts never skip strokes). */
+  private sweepEraseClient(
+    clientX: number,
+    clientY: number,
+    settings: XNotesSettings
+  ): void {
+    const now = performance.now();
+    if (this.lastSideEraseClientXY && now - this.lastSideEraseClientXY.t < 400) {
+      this.eraseClientSegment(
+        this.lastSideEraseClientXY.x,
+        this.lastSideEraseClientXY.y,
+        clientX,
+        clientY,
+        settings
+      );
+    } else {
+      const pt = this.clientToContentPt(clientX, clientY);
+      if (pt) {
+        this.eraserCursor = { x: pt.x, y: pt.y, r: settings.eraserRadiusPx };
+        this.performEraseAt(pt, settings);
+      }
+    }
+    this.lastSideEraseClientXY = { x: clientX, y: clientY, t: now };
+    const endPt = this.clientToContentPt(clientX, clientY);
+    if (endPt) {
+      this.eraserCursor = { x: endPt.x, y: endPt.y, r: settings.eraserRadiusPx };
+    }
+    this.scheduleRender();
+  }
+
+  private eraseClientSegment(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    settings: XNotesSettings
+  ): void {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.min(100, Math.max(1, Math.ceil(dist / 6)));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const sx = x0 + (x1 - x0) * t;
+      const sy = y0 + (y1 - y0) * t;
+      const pt = this.clientToContentPt(sx, sy);
+      if (pt) this.performEraseAt(pt, settings);
     }
   }
 
@@ -3017,31 +3658,42 @@ export class NoteController {
     }
 
     const contentHost = this.view.contentEl;
+    for (const ev of ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerout"] as const) {
+      window.removeEventListener(ev, this.boundOnWinPointer as EventListener, {
+        capture: true,
+      });
+    }
+    window.removeEventListener(
+      "pointerrawupdate",
+      this.boundOnPointerRawUpdate as EventListener,
+      { capture: true }
+    );
+    window.removeEventListener("mousemove", this.boundOnWinMouseMove, { capture: true });
+    window.removeEventListener("contextmenu", this.boundOnWinContextMenu, { capture: true });
+    window.removeEventListener("keydown", this.boundOnKeyDown, { capture: true });
+    window.removeEventListener("keyup", this.boundOnKeyUp, { capture: true });
+    window.removeEventListener("blur", this.boundOnWinBlur);
+    document.removeEventListener("visibilitychange", this.boundOnVisibilityChange);
+
     contentHost.removeEventListener("pointerdown", this.boundOnPointerDown, {
       capture: true,
     });
-    window.removeEventListener("pointermove", this.boundOnPointerMove, {
-      capture: true,
-    });
-    window.removeEventListener(
-      "pointerrawupdate",
-      this.boundOnPointerMove as EventListener,
-      { capture: true }
-    );
-    window.removeEventListener("pointerup", this.boundOnPointerUp, {
-      capture: true,
-    });
-    window.removeEventListener("pointercancel", this.boundOnPointerUp, {
-      capture: true,
-    });
+    contentHost.removeEventListener("pointerleave", this.boundOnPointerLeave);
+    contentHost.removeEventListener("mousedown", this.boundOnMouseDown, { capture: true });
+    contentHost.removeEventListener("auxclick", this.boundOnSuppressNative, { capture: true });
+    contentHost.removeEventListener("dragstart", this.boundOnSuppressNative, { capture: true });
+    contentHost.removeEventListener("selectstart", this.boundOnSuppressNative, { capture: true });
     contentHost.removeEventListener("touchstart", this.boundOnTouchStart, {
       capture: true,
     });
+    contentHost.removeEventListener("touchmove", this.boundOnTouchMove, {
+      capture: true,
+    });
+    contentHost.removeEventListener("touchend", this.boundOnTouchEnd, { capture: true });
+    contentHost.removeEventListener("touchcancel", this.boundOnTouchEnd, { capture: true });
     contentHost.removeEventListener("contextmenu", this.boundOnContextMenu, {
       capture: true,
     });
-    window.removeEventListener("keydown", this.boundOnKeyDown);
-    window.removeEventListener("keyup", this.boundOnKeyUp);
     contentHost.removeEventListener("paste", this.boundOnPaste, {
       capture: true,
     });
@@ -3067,8 +3719,14 @@ export class NoteController {
     this.formatBar.destroy();
     this.presetsBar.destroy();
     this.pageIndicator.destroy();
+    this.headerToggleEl?.remove();
+    this.headerToggleEl = null;
     this.overlayRoot.remove();
     clearPageStyleFromView(contentHost);
-    contentHost.classList.remove("xnotes-managed-view", "xnotes-has-presets-bar");
+    contentHost.classList.remove(
+      "xnotes-managed-view",
+      "xnotes-has-toolbar",
+      "xnotes-has-presets-bar"
+    );
   }
 }

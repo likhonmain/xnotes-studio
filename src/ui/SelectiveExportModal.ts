@@ -122,12 +122,12 @@ export class SelectiveExportModal extends Modal {
     // Format chooser (PDF/Print HTML vs High-Res PNG)
     const fmtRow = contentEl.createDiv({ cls: "xnotes-segmented" });
     const pdfBtn = fmtRow.createEl("button", {
-      cls: `xnotes-seg-btn ${this.format === "html-print" ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-seg-btn ${this.format === "html-print" ? "is-active" : ""}`,
       text: "Print / PDF Document",
       attr: { type: "button" },
     });
     const pngBtn = fmtRow.createEl("button", {
-      cls: `xnotes-seg-btn ${this.format === "png" ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-seg-btn ${this.format === "png" ? "is-active" : ""}`,
       text: "PNG Ink Sheet(s)",
       attr: { type: "button" },
     });

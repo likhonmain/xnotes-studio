@@ -127,7 +127,7 @@ export class FloatingPageIndicator {
     });
 
     const pageBtn = this.el.createEl("button", {
-      cls: "xnotes-page-pill-fraction",
+      cls: "clickable-icon xnotes-page-pill-fraction",
       attr: { type: "button", title: "Go to page" },
     });
     this.curEl = pageBtn.createSpan({
@@ -153,7 +153,7 @@ export class FloatingPageIndicator {
     this.el.createDiv({ cls: "xnotes-page-pill-divider" });
 
     const zoomBtn = this.el.createEl("button", {
-      cls: "xnotes-page-pill-zoom",
+      cls: "clickable-icon xnotes-page-pill-zoom",
       attr: { type: "button", title: "Reset text scale to 100%" },
     });
     this.zoomEl = zoomBtn.createSpan({ text: "100%" });

@@ -1,7 +1,8 @@
-import { App, Modal, setIcon } from "obsidian";
+import { App, Modal } from "obsidian";
 import { DEFAULT_TEXT_STYLE_PRESETS } from "../core/settings";
 import { generateId, TextAlignValue, TextStylePreset } from "../core/types";
 import { contrastInkForPaper } from "../markdown/AiMarkdownNormalizer";
+import { setSafeIcon } from "./icons";
 
 const QUICK_TEXT_COLORS = [
   "#1c1c1c",
@@ -122,7 +123,7 @@ export class PresetEditorModal extends Modal {
     const sizeChips = sizeSec.createDiv({ cls: "xnotes-chip-row" });
     const defSizeBtn = sizeChips.createEl("button", {
       text: "Default",
-      cls: `xnotes-chip ${this.draft.sizePt === null ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-chip ${this.draft.sizePt === null ? "is-active" : ""}`,
       attr: { type: "button" },
     });
     defSizeBtn.addEventListener("click", () => {
@@ -132,7 +133,7 @@ export class PresetEditorModal extends Modal {
     for (const sz of QUICK_SIZES) {
       const btn = sizeChips.createEl("button", {
         text: `${sz}`,
-        cls: `xnotes-chip ${this.draft.sizePt === sz ? "is-active" : ""}`,
+        cls: `clickable-icon xnotes-chip ${this.draft.sizePt === sz ? "is-active" : ""}`,
         attr: { type: "button" },
       });
       btn.addEventListener("click", () => {
@@ -154,7 +155,7 @@ export class PresetEditorModal extends Modal {
           : "Bold: Off";
     const boldBtn = styleRow.createEl("button", {
       text: boldLabel,
-      cls: `xnotes-chip ${this.draft.bold !== null ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-chip ${this.draft.bold !== null ? "is-active" : ""}`,
       attr: { type: "button" },
     });
     boldBtn.addEventListener("click", () => {
@@ -171,7 +172,7 @@ export class PresetEditorModal extends Modal {
           : "Italic: Off";
     const italicBtn = styleRow.createEl("button", {
       text: italicLabel,
-      cls: `xnotes-chip ${this.draft.italic !== null ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-chip ${this.draft.italic !== null ? "is-active" : ""}`,
       attr: { type: "button" },
     });
     italicBtn.addEventListener("click", () => {
@@ -194,7 +195,7 @@ export class PresetEditorModal extends Modal {
     for (const opt of alignOpts) {
       const btn = alignRow.createEl("button", {
         text: opt.label,
-        cls: `xnotes-chip ${this.draft.align === opt.val ? "is-active" : ""}`,
+        cls: `clickable-icon xnotes-chip ${this.draft.align === opt.val ? "is-active" : ""}`,
         attr: { type: "button" },
       });
       btn.addEventListener("click", () => {
@@ -247,17 +248,17 @@ export class PresetEditorModal extends Modal {
 
     const defBtn = row.createEl("button", {
       text: "Default",
-      cls: `xnotes-chip ${current === null ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-chip ${current === null ? "is-active" : ""}`,
       attr: { type: "button" },
     });
     defBtn.addEventListener("click", () => onPick(null));
 
     for (const hex of swatches) {
       const sw = row.createEl("button", {
-        cls: `xnotes-swatch-btn ${current?.toLowerCase() === hex.toLowerCase() ? "is-active" : ""}`,
+        cls: `clickable-icon xnotes-swatch-btn ${current?.toLowerCase() === hex.toLowerCase() ? "is-active" : ""}`,
         attr: { type: "button", title: hex },
       });
-      sw.style.backgroundColor = hex;
+      sw.style.setProperty("background-color", hex, "important");
       sw.addEventListener("click", () => onPick(hex));
     }
 
@@ -325,7 +326,7 @@ export class PresetManagerModal extends Modal {
         cls: "clickable-icon",
         attr: { type: "button", title: "Move up" },
       });
-      setIcon(upBtn, "chevron-up");
+      setSafeIcon(upBtn, "chevron-up");
       upBtn.disabled = idx === 0;
       upBtn.addEventListener("click", () => {
         if (idx === 0) return;
@@ -339,7 +340,7 @@ export class PresetManagerModal extends Modal {
         cls: "clickable-icon",
         attr: { type: "button", title: "Move down" },
       });
-      setIcon(downBtn, "chevron-down");
+      setSafeIcon(downBtn, "chevron-down");
       downBtn.disabled = idx === presets.length - 1;
       downBtn.addEventListener("click", () => {
         if (idx >= presets.length - 1) return;
@@ -353,7 +354,7 @@ export class PresetManagerModal extends Modal {
         cls: "clickable-icon",
         attr: { type: "button", title: "Edit" },
       });
-      setIcon(editBtn, "pencil");
+      setSafeIcon(editBtn, "pencil");
       editBtn.addEventListener("click", () => {
         new PresetEditorModal(
           this.app,
@@ -374,7 +375,7 @@ export class PresetManagerModal extends Modal {
         cls: "clickable-icon",
         attr: { type: "button", title: "Delete" },
       });
-      setIcon(delBtn, "trash-2");
+      setSafeIcon(delBtn, "trash-2");
       delBtn.addEventListener("click", () => {
         this.onUpdateAll(presets.filter((p) => p.id !== preset.id));
         this.render();
@@ -448,7 +449,7 @@ export class TextPresetsBar {
 
     for (const preset of presets) {
       const chip = this.el.createEl("button", {
-        cls: "xnotes-preset-chip",
+        cls: "clickable-icon xnotes-preset-chip",
         text: preset.name,
         attr: {
           type: "button",
@@ -456,13 +457,16 @@ export class TextPresetsBar {
         },
       });
       if (preset.backgroundColor) {
-        chip.style.backgroundColor = preset.backgroundColor;
-        chip.style.color =
-          preset.textColor || contrastInkForPaper(preset.backgroundColor);
+        chip.style.setProperty("background-color", preset.backgroundColor, "important");
+        chip.style.setProperty(
+          "color",
+          preset.textColor || contrastInkForPaper(preset.backgroundColor),
+          "important"
+        );
       } else if (preset.textColor) {
-        chip.style.color = preset.textColor;
+        chip.style.setProperty("color", preset.textColor, "important");
       }
-      if (preset.bold === true) chip.style.fontWeight = "700";
+      if (preset.bold === true) chip.style.setProperty("font-weight", "700", "important");
       if (preset.italic === true) chip.style.fontStyle = "italic";
 
       let longPressed = false;
@@ -502,10 +506,10 @@ export class TextPresetsBar {
     }
 
     const addBtn = this.el.createEl("button", {
-      cls: "xnotes-preset-icon-btn",
+      cls: "clickable-icon xnotes-preset-icon-btn",
       attr: { type: "button", title: "New style preset" },
     });
-    setIcon(addBtn, "plus");
+    setSafeIcon(addBtn, "plus");
     addBtn.addEventListener("pointerdown", (e) => e.preventDefault());
     addBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -516,10 +520,10 @@ export class TextPresetsBar {
     });
 
     const mgrBtn = this.el.createEl("button", {
-      cls: "xnotes-preset-icon-btn",
+      cls: "clickable-icon xnotes-preset-icon-btn",
       attr: { type: "button", title: "Manage style presets" },
     });
-    setIcon(mgrBtn, "pencil");
+    setSafeIcon(mgrBtn, "pencil");
     mgrBtn.addEventListener("pointerdown", (e) => e.preventDefault());
     mgrBtn.addEventListener("click", (e) => {
       e.stopPropagation();

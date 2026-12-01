@@ -6,7 +6,6 @@ import {
   Text,
 } from "@codemirror/state";
 import { Decoration, DecorationSet, EditorView, WidgetType } from "@codemirror/view";
-import { setIcon } from "obsidian";
 import {
   mapAnchorThroughChanges,
   MAX_SPACER_HEIGHT_PX,
@@ -14,6 +13,7 @@ import {
 } from "../anchor/AnchorEngine";
 import { InlineBlockItem } from "../core/types";
 import { applyCropToImageEl } from "../media/ImageHelper";
+import { setSafeIcon } from "../ui/icons";
 
 export interface InlineBlockCallbacks {
   resolveImageUrl: (imagePath: string) => string | null;
@@ -97,9 +97,9 @@ export function buildInlineBlockElement(
     // Top-right × delete button
     const delBtn = document.createElement("button");
     delBtn.type = "button";
-    delBtn.className = "xnotes-ws-delete-btn";
+    delBtn.className = "clickable-icon xnotes-ws-delete-btn";
     delBtn.title = "Remove writing space";
-    setIcon(delBtn, "x");
+    setSafeIcon(delBtn, "x");
     delBtn.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -214,7 +214,7 @@ export function buildInlineBlockElement(
     movePill.className = "xnotes-img-move-pill";
     movePill.title = "Drag vertically to move image to another paragraph";
     const gripIc = document.createElement("span");
-    setIcon(gripIc, "grip-horizontal");
+    setSafeIcon(gripIc, "grip-horizontal");
     movePill.appendChild(gripIc);
     const moveTxt = document.createElement("span");
     moveTxt.textContent = "Move";

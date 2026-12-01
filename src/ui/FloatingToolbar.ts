@@ -1,4 +1,3 @@
-import { setIcon } from "obsidian";
 import {
   EraserMode,
   ImageAlign,
@@ -10,6 +9,7 @@ import {
   ToolId,
   XNotesSettings,
 } from "../core/types";
+import { setSafeIcon } from "./icons";
 import { resolveEffectivePageStyle } from "./PageStyleManager";
 
 export interface FloatingToolbarHost {
@@ -125,12 +125,24 @@ export class FloatingToolbar {
 
     this.pillEl.empty();
 
+    if (!s.toolbarVisible) {
+      this.closePopover();
+      return;
+    }
+
     if (s.toolbarCollapsed) {
+      this.closePopover();
       const fab = this.pillEl.createEl("button", {
-        cls: "xnotes-tb-btn xnotes-tb-fab",
-        attr: { type: "button", title: "Expand XNotes Studio toolbar" },
+        cls: "clickable-icon xnotes-tb-btn xnotes-tb-fab",
+        attr: {
+          type: "button",
+          title: "Reopen XNotes Studio toolbar",
+          "aria-label": "Reopen XNotes Studio toolbar",
+        },
       });
-      setIcon(fab, "pen-tool");
+      const ic = fab.createSpan({ cls: "xnotes-fab-icon" });
+      setSafeIcon(ic, "pen-tool");
+      fab.createSpan({ cls: "xnotes-fab-label", text: "XNotes" });
       fab.addEventListener("pointerdown", (e) => e.preventDefault());
       fab.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -140,13 +152,15 @@ export class FloatingToolbar {
     }
 
     const sideEraser = this.host.isSideButtonEraserActive();
+    const scrollStrip = this.pillEl.createDiv({ cls: "xnotes-tb-scroll" });
 
     // --- Tool group ---
-    this.toolBtn("text", "type", "Text & Markdown Mode", s.activeTool === "text");
-    this.toolBtn("pen", "pen-tool", "Pen (S Pen)", s.activeTool === "pen", () =>
+    this.toolBtn(scrollStrip, "text", "type", "Text & Markdown Mode", s.activeTool === "text");
+    this.toolBtn(scrollStrip, "pen", "pen-tool", "Pen (S Pen)", s.activeTool === "pen", () =>
       this.togglePopover("pen")
     );
     this.toolBtn(
+      scrollStrip,
       "highlighter",
       "highlighter",
       "Highlighter",
@@ -154,6 +168,7 @@ export class FloatingToolbar {
       () => this.togglePopover("highlighter")
     );
     this.toolBtn(
+      scrollStrip,
       "shape",
       "shapes",
       "Shapes (Line/Arrow/Rect/Ellipse)",
@@ -161,6 +176,7 @@ export class FloatingToolbar {
       () => this.togglePopover("shape")
     );
     this.toolBtn(
+      scrollStrip,
       "eraser",
       "eraser",
       sideEraser ? "Eraser (S Pen button active)" : "Eraser",
@@ -168,24 +184,27 @@ export class FloatingToolbar {
       () => this.togglePopover("eraser")
     );
     this.toolBtn(
+      scrollStrip,
       "lasso",
       "lasso",
       "Lasso Select (S Pen selects ink, Finger edits text/images)",
       s.activeTool === "lasso"
     );
     this.toolBtn(
+      scrollStrip,
       "laser",
       "wand-2",
       "Laser Pointer",
       s.activeTool === "laser"
     );
 
-    this.pillEl.createDiv({ cls: "xnotes-bar-sep" });
+    scrollStrip.createDiv({ cls: "xnotes-bar-sep" });
 
     // --- Quick color dots for active drawing tool ---
     if (s.activeTool === "highlighter") {
       for (const hex of s.highlighterColors.slice(0, 4)) {
         this.colorDot(
+          scrollStrip,
           hex,
           s.highlighterColor.toLowerCase() === hex.toLowerCase(),
           () => this.host.onUpdateSettings({ highlighterColor: hex })
@@ -194,6 +213,7 @@ export class FloatingToolbar {
     } else if (s.activeTool === "shape") {
       for (const hex of s.penColors.slice(0, 4)) {
         this.colorDot(
+          scrollStrip,
           hex,
           s.shapeColor.toLowerCase() === hex.toLowerCase(),
           () => this.host.onUpdateSettings({ shapeColor: hex })
@@ -202,6 +222,7 @@ export class FloatingToolbar {
     } else {
       for (const hex of s.penColors.slice(0, 5)) {
         this.colorDot(
+          scrollStrip,
           hex,
           s.penColor.toLowerCase() === hex.toLowerCase(),
           () => {
@@ -214,43 +235,54 @@ export class FloatingToolbar {
       }
     }
 
-    this.pillEl.createDiv({ cls: "xnotes-bar-sep" });
+    scrollStrip.createDiv({ cls: "xnotes-bar-sep" });
 
     // --- Undo / Redo ---
-    const undoBtn = this.iconBtn("undo-2", "Undo annotation", () =>
+    const undoBtn = this.iconBtn(scrollStrip, "undo-2", "Undo annotation", () =>
       this.host.onUndo()
     );
     undoBtn.disabled = !this.host.canUndo();
-    const redoBtn = this.iconBtn("redo-2", "Redo annotation", () =>
+    const redoBtn = this.iconBtn(scrollStrip, "redo-2", "Redo annotation", () =>
       this.host.onRedo()
     );
     redoBtn.disabled = !this.host.canRedo();
 
-    this.pillEl.createDiv({ cls: "xnotes-bar-sep" });
+    scrollStrip.createDiv({ cls: "xnotes-bar-sep" });
 
     // --- Insert (Writing Space / Image Push-Text / Image Overlay / Paste AI MD / TOC) ---
-    const insertBtn = this.iconBtn("plus-circle", "Insert space, image, or AI Markdown", () =>
+    const insertBtn = this.iconBtn(scrollStrip, "plus-circle", "Insert space, image, or AI Markdown", () =>
       this.togglePopover("insert")
     );
     insertBtn.toggleClass("is-active", this.activePopover === "insert");
 
     // --- Paper Color, Margins & Study Typography ---
-    const paperBtn = this.iconBtn("file-sliders", "Paper color, margins & study typography", () =>
+    const paperBtn = this.iconBtn(scrollStrip, "file-sliders", "Paper color, margins & study typography", () =>
       this.togglePopover("paper")
     );
     paperBtn.toggleClass("is-active", this.activePopover === "paper");
 
     // --- Selective Export ---
-    this.iconBtn("download", "Export annotated note (PDF/Print or PNG)", () => {
+    this.iconBtn(scrollStrip, "download", "Export annotated note (PDF/Print or PNG)", () => {
       this.closePopover();
       this.host.onOpenExport();
     });
 
-    // --- Collapse ---
-    this.iconBtn("minimize-2", "Collapse toolbar", () => {
+    // --- ALWAYS-PINNED Minimize & Close Controls (never scrolled off-screen!) ---
+    const pinnedControls = this.pillEl.createDiv({ cls: "xnotes-tb-pinned" });
+    pinnedControls.createDiv({ cls: "xnotes-bar-sep" });
+    this.iconBtn(pinnedControls, "minimize-2", "Minimize toolbar to floating reopen button", () => {
       this.closePopover();
       this.host.onUpdateSettings({ toolbarCollapsed: true });
     });
+    const closeBtn = this.iconBtn(pinnedControls, "x", "Close floating toolbar (reopen anytime via top-right pen icon)", () => {
+      this.closePopover();
+      this.host.onUpdateSettings({
+        toolbarVisible: false,
+        toolbarCollapsed: false,
+        activeTool: "text",
+      });
+    });
+    closeBtn.addClass("xnotes-tb-close");
 
     if (this.activePopover) {
       this.renderActivePopover();
@@ -280,17 +312,18 @@ export class FloatingToolbar {
   }
 
   private toolBtn(
+    parent: HTMLElement,
     tool: ToolId,
     icon: string,
     title: string,
     active: boolean,
     onSecondTap?: () => void
   ): void {
-    const btn = this.pillEl.createEl("button", {
-      cls: `xnotes-tb-btn ${active ? "is-active" : ""}`,
+    const btn = parent.createEl("button", {
+      cls: `clickable-icon xnotes-tb-btn ${active ? "is-active" : ""}`,
       attr: { type: "button", title, "aria-label": title },
     });
-    setIcon(btn, icon);
+    setSafeIcon(btn, icon);
     btn.addEventListener("pointerdown", (e) => e.preventDefault());
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -305,15 +338,16 @@ export class FloatingToolbar {
   }
 
   private iconBtn(
+    parent: HTMLElement,
     icon: string,
     title: string,
     onClick: () => void
   ): HTMLButtonElement {
-    const btn = this.pillEl.createEl("button", {
-      cls: "xnotes-tb-btn",
+    const btn = parent.createEl("button", {
+      cls: "clickable-icon xnotes-tb-btn",
       attr: { type: "button", title, "aria-label": title },
     });
-    setIcon(btn, icon);
+    setSafeIcon(btn, icon);
     btn.addEventListener("pointerdown", (e) => e.preventDefault());
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -323,15 +357,16 @@ export class FloatingToolbar {
   }
 
   private colorDot(
+    parent: HTMLElement,
     hex: string,
     active: boolean,
     onClick: () => void
   ): void {
-    const dot = this.pillEl.createEl("button", {
-      cls: `xnotes-color-dot ${active ? "is-active" : ""}`,
+    const dot = parent.createEl("button", {
+      cls: `clickable-icon xnotes-color-dot ${active ? "is-active" : ""}`,
       attr: { type: "button", title: hex, "aria-label": `Color ${hex}` },
     });
-    dot.style.backgroundColor = hex;
+    dot.style.setProperty("background-color", hex, "important");
     dot.addEventListener("pointerdown", (e) => e.preventDefault());
     dot.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -435,7 +470,7 @@ export class FloatingToolbar {
       ];
       for (const k of kinds) {
         const b = shapeRow.createEl("button", {
-          cls: `xnotes-chip ${s.activeShape === k.id ? "is-active" : ""}`,
+          cls: `clickable-icon xnotes-chip ${s.activeShape === k.id ? "is-active" : ""}`,
           text: k.label,
           attr: { type: "button" },
         });
@@ -471,7 +506,7 @@ export class FloatingToolbar {
       ];
       for (const m of modes) {
         const b = modeRow.createEl("button", {
-          cls: `xnotes-chip ${s.eraserMode === m.id ? "is-active" : ""}`,
+          cls: `clickable-icon xnotes-chip ${s.eraserMode === m.id ? "is-active" : ""}`,
           text: m.label,
           attr: { type: "button" },
         });
@@ -490,7 +525,7 @@ export class FloatingToolbar {
         (v) => this.host.onUpdateSettings({ eraserRadiusPx: v })
       );
       const clearBtn = pop.createEl("button", {
-        cls: "xnotes-pop-danger-btn",
+        cls: "clickable-icon xnotes-pop-danger-btn",
         text: "Clear all ink in this note",
         attr: { type: "button" },
       });
@@ -593,12 +628,12 @@ export class FloatingToolbar {
     // This Note / All Notes segmented toggle (exact XNotes MD Phase 7!)
     const seg = pop.createDiv({ cls: "xnotes-segmented" });
     const noteBtn = seg.createEl("button", {
-      cls: `xnotes-seg-btn ${this.paperScope === "note" ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-seg-btn ${this.paperScope === "note" ? "is-active" : ""}`,
       text: "This Note",
       attr: { type: "button" },
     });
     const allBtn = seg.createEl("button", {
-      cls: `xnotes-seg-btn ${this.paperScope === "global" ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-seg-btn ${this.paperScope === "global" ? "is-active" : ""}`,
       text: "All Notes",
       attr: { type: "button" },
     });
@@ -615,7 +650,7 @@ export class FloatingToolbar {
     pop.createDiv({ cls: "xnotes-field-label", text: "Paper Color" });
     const paperRow = pop.createDiv({ cls: "xnotes-chip-row" });
     const defPaper = paperRow.createEl("button", {
-      cls: `xnotes-chip ${eff.paperColor === null ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-chip ${eff.paperColor === null ? "is-active" : ""}`,
       text: "Theme",
       attr: { type: "button" },
     });
@@ -625,10 +660,10 @@ export class FloatingToolbar {
     });
     for (const hex of s.customPaperSwatches) {
       const sw = paperRow.createEl("button", {
-        cls: `xnotes-swatch-btn ${eff.paperColor?.toLowerCase() === hex.toLowerCase() ? "is-active" : ""}`,
+        cls: `clickable-icon xnotes-swatch-btn ${eff.paperColor?.toLowerCase() === hex.toLowerCase() ? "is-active" : ""}`,
         attr: { type: "button", title: hex },
       });
-      sw.style.backgroundColor = hex;
+      sw.style.setProperty("background-color", hex, "important");
       sw.addEventListener("click", () => {
         this.host.onUpdateNotePageStyle(this.paperScope, { paperColor: hex });
         this.renderActivePopover();
@@ -658,7 +693,7 @@ export class FloatingToolbar {
     ];
     for (const p of patterns) {
       const b = patRow.createEl("button", {
-        cls: `xnotes-chip ${eff.paperPattern === p.id ? "is-active" : ""}`,
+        cls: `clickable-icon xnotes-chip ${eff.paperPattern === p.id ? "is-active" : ""}`,
         text: p.label,
         attr: { type: "button" },
       });
@@ -675,7 +710,7 @@ export class FloatingToolbar {
     const lsRow = pop.createDiv({ cls: "xnotes-chip-row" });
     for (const ls of [1.0, 1.25, 1.5, 1.75, 2.0]) {
       const b = lsRow.createEl("button", {
-        cls: `xnotes-chip ${Math.abs(eff.lineSpacing - ls) < 0.03 ? "is-active" : ""}`,
+        cls: `clickable-icon xnotes-chip ${Math.abs(eff.lineSpacing - ls) < 0.03 ? "is-active" : ""}`,
         text: `${ls}×`,
         attr: { type: "button" },
       });
@@ -696,7 +731,7 @@ export class FloatingToolbar {
     ];
     for (const mp of mPresets) {
       const b = mRow.createEl("button", {
-        cls: `xnotes-chip ${eff.margins.uniform && eff.margins.left === mp.px ? "is-active" : ""}`,
+        cls: `clickable-icon xnotes-chip ${eff.margins.uniform && eff.margins.left === mp.px ? "is-active" : ""}`,
         text: mp.label,
         attr: { type: "button" },
       });
@@ -743,7 +778,7 @@ export class FloatingToolbar {
     const hWrap = hmRow.createDiv({ cls: "xnotes-hm-item" });
     hWrap.createSpan({ text: "Heading:" });
     const hDef = hWrap.createEl("button", {
-      cls: `xnotes-chip ${eff.headingColor === null ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-chip ${eff.headingColor === null ? "is-active" : ""}`,
       text: "Auto",
       attr: { type: "button" },
     });
@@ -766,7 +801,7 @@ export class FloatingToolbar {
     const mWrap = hmRow.createDiv({ cls: "xnotes-hm-item" });
     mWrap.createSpan({ text: "Math:" });
     const mDef = mWrap.createEl("button", {
-      cls: `xnotes-chip ${eff.mathColor === null ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-chip ${eff.mathColor === null ? "is-active" : ""}`,
       text: "Auto",
       attr: { type: "button" },
     });
@@ -840,10 +875,10 @@ export class FloatingToolbar {
     const row = parent.createDiv({ cls: "xnotes-chip-row" });
     for (const hex of colors) {
       const sw = row.createEl("button", {
-        cls: `xnotes-swatch-btn ${current.toLowerCase() === hex.toLowerCase() ? "is-active" : ""}`,
+        cls: `clickable-icon xnotes-swatch-btn ${current.toLowerCase() === hex.toLowerCase() ? "is-active" : ""}`,
         attr: { type: "button", title: hex },
       });
-      sw.style.backgroundColor = hex;
+      sw.style.setProperty("background-color", hex, "important");
       sw.addEventListener("click", () => {
         onPick(hex);
         this.renderActivePopover();
@@ -880,11 +915,11 @@ export class FloatingToolbar {
     onClick: () => void
   ): void {
     const btn = parent.createEl("button", {
-      cls: "xnotes-pop-menu-item",
+      cls: "clickable-icon xnotes-pop-menu-item",
       attr: { type: "button" },
     });
     const ic = btn.createSpan({ cls: "xnotes-pop-menu-icon" });
-    setIcon(ic, icon);
+    setSafeIcon(ic, icon);
     btn.createSpan({ text: label });
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -911,20 +946,20 @@ export class FloatingToolbar {
 
     // Pin / Unpin to text
     const pinBtn = this.selectionBarEl.createEl("button", {
-      cls: `xnotes-sel-btn ${state.isPinned ? "is-active" : ""}`,
+      cls: `clickable-icon xnotes-sel-btn ${state.isPinned ? "is-active" : ""}`,
       attr: {
         type: "button",
         title: state.isPinned ? "Unpin from text (make fixed)" : "Pin to text",
       },
     });
-    setIcon(pinBtn, state.isPinned ? "pin" : "pin-off");
+    setSafeIcon(pinBtn, state.isPinned ? "pin" : "pin-off");
     pinBtn.createSpan({ text: state.isPinned ? "Pinned" : "Pin" });
     pinBtn.addEventListener("click", () => this.selCallbacks.onTogglePin());
 
     // Image-specific actions (Push-Text <-> Overlay, Align, Crop)
     if (state.singleImageMode) {
       const modeBtn = this.selectionBarEl.createEl("button", {
-        cls: "xnotes-sel-btn",
+        cls: "clickable-icon xnotes-sel-btn",
         attr: {
           type: "button",
           title:
@@ -933,7 +968,7 @@ export class FloatingToolbar {
               : "Convert to Push-Text (inline block)",
         },
       });
-      setIcon(
+      setSafeIcon(
         modeBtn,
         state.singleImageMode === "inline" ? "layers" : "align-vertical-distribute-center"
       );
@@ -952,10 +987,10 @@ export class FloatingToolbar {
         ];
         for (const a of aligns) {
           const ab = this.selectionBarEl.createEl("button", {
-            cls: `xnotes-sel-icon-btn ${state.singleImageAlign === a.id ? "is-active" : ""}`,
+            cls: `clickable-icon xnotes-sel-icon-btn ${state.singleImageAlign === a.id ? "is-active" : ""}`,
             attr: { type: "button", title: `Align ${a.id}` },
           });
-          setIcon(ab, a.icon);
+          setSafeIcon(ab, a.icon);
           ab.addEventListener("click", () =>
             this.selCallbacks.onSetImageAlign(a.id)
           );
@@ -963,10 +998,10 @@ export class FloatingToolbar {
       }
 
       const cropBtn = this.selectionBarEl.createEl("button", {
-        cls: "xnotes-sel-icon-btn",
+        cls: "clickable-icon xnotes-sel-icon-btn",
         attr: { type: "button", title: "Crop image" },
       });
-      setIcon(cropBtn, "crop");
+      setSafeIcon(cropBtn, "crop");
       cropBtn.addEventListener("click", () => this.selCallbacks.onCropImage());
     }
 
@@ -974,28 +1009,28 @@ export class FloatingToolbar {
     if (state.hasStrokesOrShapes) {
       for (const hex of SELECTION_COLORS.slice(0, 5)) {
         const dot = this.selectionBarEl.createEl("button", {
-          cls: "xnotes-color-dot xnotes-sel-dot",
+          cls: "clickable-icon xnotes-color-dot xnotes-sel-dot",
           attr: { type: "button", title: `Recolor ${hex}` },
         });
-        dot.style.backgroundColor = hex;
+        dot.style.setProperty("background-color", hex, "important");
         dot.addEventListener("click", () => this.selCallbacks.onRecolor(hex));
       }
     }
 
     // Duplicate
     const dupBtn = this.selectionBarEl.createEl("button", {
-      cls: "xnotes-sel-icon-btn",
+      cls: "clickable-icon xnotes-sel-icon-btn",
       attr: { type: "button", title: "Duplicate selection" },
     });
-    setIcon(dupBtn, "copy");
+    setSafeIcon(dupBtn, "copy");
     dupBtn.addEventListener("click", () => this.selCallbacks.onDuplicate());
 
     // Delete
     const delBtn = this.selectionBarEl.createEl("button", {
-      cls: "xnotes-sel-icon-btn is-danger",
+      cls: "clickable-icon xnotes-sel-icon-btn is-danger",
       attr: { type: "button", title: "Delete selection" },
     });
-    setIcon(delBtn, "trash-2");
+    setSafeIcon(delBtn, "trash-2");
     delBtn.addEventListener("click", () => this.selCallbacks.onDelete());
   }
 

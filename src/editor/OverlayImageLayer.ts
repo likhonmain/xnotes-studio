@@ -1,7 +1,7 @@
-import { setIcon } from "obsidian";
 import { AnchorLayoutProvider, resolveItemOrigin } from "../anchor/AnchorEngine";
 import { NoteAnnotationDoc, OverlayImageItem } from "../core/types";
 import { applyCropToImageEl } from "../media/ImageHelper";
+import { setSafeIcon } from "../ui/icons";
 
 export interface OverlayImageCallbacks {
   resolveImageUrl: (imagePath: string) => string | null;
@@ -215,7 +215,7 @@ export class OverlayImageLayer {
       const rot = document.createElement("div");
       rot.className = "xnotes-img-rotate-handle";
       rot.title = "Drag to rotate image";
-      setIcon(rot, "rotate-cw");
+      setSafeIcon(rot, "rotate-cw");
       rot.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         e.stopPropagation();

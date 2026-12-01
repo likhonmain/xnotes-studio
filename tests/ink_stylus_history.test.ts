@@ -25,6 +25,7 @@ import {
   scaleStrokeLocal,
 } from "../src/ink/geometry";
 import { StylusButtonLatch } from "../src/ink/stylus";
+import { setSafeIcon } from "../src/ui/icons";
 
 function fakePointer(init: Partial<PointerEvent> & { type: string }): PointerEvent {
   return {
@@ -129,6 +130,44 @@ describe("StylusButtonLatch (Galaxy Tab S9 Android WebView S Pen)", () => {
       buttons: 1,
     });
     expect(latch.effectiveOverride(normalPen, "eraser-toggle")).toBe("eraser");
+  });
+
+  it("bridges Samsung One UI 200ms split contact segments cleanly while side button stays held", () => {
+    const latch = new StylusButtonLatch();
+
+    // Segment 1: touch down with barrel button bit 32
+    const seg1Down = fakePointer({
+      type: "pointerdown",
+      pointerType: "pen",
+      pressure: 0.4,
+      button: 5,
+      buttons: 32,
+    });
+    latch.onPointer(seg1Down, "eraser-hold");
+    expect(latch.effectiveOverride(seg1Down, "eraser-hold")).toBe("eraser");
+
+    // One UI splits drag with a synthetic pointerup (buttons=0)
+    const seg1Up = fakePointer({
+      type: "pointerup",
+      pointerType: "pen",
+      pressure: 0,
+      buttons: 0,
+    });
+    latch.onPointer(seg1Up, "eraser-hold");
+    latch.endContact(false);
+    // Still bridged during the 95ms One UI segment gap!
+    expect(latch.held).toBe(true);
+
+    // Segment 2 arrives ~30ms later with buttons=1, pressure>0 -> stays latched as eraser!
+    const seg2Down = fakePointer({
+      type: "pointerdown",
+      pointerType: "pen",
+      pressure: 0.35,
+      button: 0,
+      buttons: 1,
+    });
+    latch.onPointer(seg2Down, "eraser-hold");
+    expect(latch.effectiveOverride(seg2Down, "eraser-hold")).toBe("eraser");
   });
 });
 
@@ -315,5 +354,33 @@ describe("AnnotationHistory, Storage & Settings", () => {
     expect(store.claimDocMapping("Study/Note.md", "100->145:300|50-50>50-95")).toBe(false);
     // Subsequent undo / different edit has a distinct ChangeSet signature and maps cleanly
     expect(store.claimDocMapping("Study/Note.md", "145->100:255|50-95>50-50")).toBe(true);
+  });
+
+  it("renders fallback DOM SVG icons whenever Obsidian setIcon leaves an empty button", () => {
+    const iconIds = [
+      "type",
+      "pen-tool",
+      "highlighter",
+      "shapes",
+      "eraser",
+      "lasso",
+      "wand-2",
+      "undo-2",
+      "redo-2",
+      "plus-circle",
+      "file-sliders",
+      "download",
+      "minimize-2",
+      "x",
+      "nonexistent-icon-fallback",
+    ];
+    for (const id of iconIds) {
+      const btn = document.createElement("button");
+      setSafeIcon(btn, id);
+      const svg = btn.querySelector("svg");
+      expect(svg).not.toBeNull();
+      expect(svg?.getAttribute("viewBox")).toBe("0 0 24 24");
+      expect(svg?.querySelectorAll("path").length).toBeGreaterThan(0);
+    }
   });
 });

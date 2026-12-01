@@ -150,9 +150,11 @@ export default class XNotesStudioPlugin extends Plugin {
 
     // 5. Ribbon button
     this.addRibbonIcon("pen-tool", "Toggle XNotes Studio toolbar", () => {
+      const nextVisible = !this.settings.toolbarVisible;
       void this.updateSettings({
-        toolbarVisible: !this.settings.toolbarVisible,
+        toolbarVisible: nextVisible,
         toolbarCollapsed: false,
+        ...(nextVisible ? {} : { activeTool: "text" }),
       });
     });
 
@@ -254,9 +256,11 @@ export default class XNotesStudioPlugin extends Plugin {
       id: "toggle-toolbar",
       name: "Toggle floating toolbar",
       callback: () => {
+        const nextVisible = !this.settings.toolbarVisible;
         void this.updateSettings({
-          toolbarVisible: !this.settings.toolbarVisible,
+          toolbarVisible: nextVisible,
           toolbarCollapsed: false,
+          ...(nextVisible ? {} : { activeTool: "text" }),
         });
       },
     });

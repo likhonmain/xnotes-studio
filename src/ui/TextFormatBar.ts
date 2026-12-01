@@ -1,5 +1,5 @@
-import { setIcon } from "obsidian";
 import { TextAlignValue } from "../core/types";
+import { setSafeIcon } from "./icons";
 
 export interface TextFormatBarActions {
   onBold: () => void;
@@ -179,10 +179,10 @@ export class TextFormatBar {
     onClick: () => void
   ): HTMLButtonElement {
     const btn = parent.createEl("button", {
-      cls: "xnotes-fmt-btn",
+      cls: "clickable-icon xnotes-fmt-btn",
       attr: { type: "button", title, "aria-label": title },
     });
-    setIcon(btn, icon);
+    setSafeIcon(btn, icon);
     btn.addEventListener("pointerdown", (e) => e.preventDefault());
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -199,7 +199,7 @@ export class TextFormatBar {
     onClick: () => void
   ): HTMLButtonElement {
     const btn = parent.createEl("button", {
-      cls: `xnotes-fmt-btn ${extraCls}`,
+      cls: `clickable-icon xnotes-fmt-btn ${extraCls}`,
       text: label,
       attr: { type: "button", title, "aria-label": title },
     });
@@ -250,7 +250,7 @@ export class TextFormatBar {
 
     const row = pop.createDiv({ cls: "xnotes-chip-row" });
     const clearBtn = row.createEl("button", {
-      cls: "xnotes-chip",
+      cls: "clickable-icon xnotes-chip",
       text: "Default",
       attr: { type: "button" },
     });
@@ -262,10 +262,10 @@ export class TextFormatBar {
 
     for (const hex of swatches) {
       const sw = row.createEl("button", {
-        cls: "xnotes-swatch-btn",
+        cls: "clickable-icon xnotes-swatch-btn",
         attr: { type: "button", title: hex },
       });
-      sw.style.backgroundColor = hex;
+      sw.style.setProperty("background-color", hex, "important");
       sw.addEventListener("pointerdown", (e) => e.preventDefault());
       sw.addEventListener("click", () => {
         onPick(hex);
@@ -289,7 +289,7 @@ export class TextFormatBar {
     ];
     for (const o of opts) {
       const b = row.createEl("button", {
-        cls: "xnotes-chip",
+        cls: "clickable-icon xnotes-chip",
         text: o.label,
         attr: { type: "button" },
       });
@@ -313,7 +313,7 @@ export class TextFormatBar {
     ];
     for (const o of opts) {
       const b = row.createEl("button", {
-        cls: "xnotes-chip",
+        cls: "clickable-icon xnotes-chip",
         text: o.label,
         attr: { type: "button" },
       });
@@ -341,7 +341,7 @@ export class TextFormatBar {
     ];
     for (const o of opts) {
       const b = row.createEl("button", {
-        cls: "xnotes-chip",
+        cls: "clickable-icon xnotes-chip",
         text: o.label,
         attr: { type: "button" },
       });
