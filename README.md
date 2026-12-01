@@ -1,78 +1,84 @@
-# XNotes Studio for Obsidian (Android Tablet + S Pen + Desktop)
+# XNotes Studio for Obsidian
 
-**XNotes Studio** brings the complete custom **XNotes MD** study workflow (Phases 1–10) directly into Obsidian as a pure TypeScript, zero-Node-dependency, mobile-first plugin (`isDesktopOnly: false`) engineered for the **Samsung Galaxy Tab S9 + S Pen** and verified on **Obsidian Desktop 1.15.1**.
+**XNotes Studio** brings the full **XNotes MD** study & annotation experience directly into **Obsidian** — engineered specifically for **Android tablets with S Pen (Samsung Galaxy Tab S9)** and **Desktop** (`isDesktopOnly: false`).
 
----
-
-## Core Capabilities
-
-### 1. Drift-Free Flow-Anchored Annotations & Images
-- **Zero-Drift 10-Page Reflow**: Circle an equation, write margin notes, insert a push-text or overlay image, or draw inside a writing space on Page 7 — then add 50 lines or paste pages of AI Markdown on Page 3. Every stroke, shape, image, writing space, and overlay label moves together with **0.00px drift**, and snaps back cleanly on Undo!
-- **5 Anchor Modes**:
-  - `CHAR` — Word & `$LaTeX$` formula snapping (`snapToWordOrMathStart`) tracking horizontal line wraps and vertical reflow.
-  - `PARA` — Paragraph-line vertical tracking with automatic left/right margin reference (`horizontalAnchor`).
-  - `INLINE_BLOCK` — True CodeMirror 6 `StateField` block widgets for **Push-Text Images** and **Anchored Resizable Writing Spaces** that physically split Markdown above & below.
-  - `EMBED_IMAGE` — Automatically locks S Pen annotations drawn over native Obsidian `![[image.png]]` embeds.
-  - `FIXED` — Unpinned document coordinate when toggled via **Pin / Unpin to text**.
-- **Smart Binding**: Multi-stroke handwriting clustering (`2500ms` / `140px`), image-overlay stroke inheritance, writing-space stroke capture, multi-tab exactly-once mapping guard, and external-edit content-fingerprint recovery (`reconcileDocAnchors`).
-- **Clean Markdown Files**: Zero HTML/metadata pollution in your `.md` notes — all annotations persist in compact JSON sidecars (`.xnotes-studio/`) that auto-follow note renames & deletes.
-
-### 2. Samsung Galaxy Tab S9 S Pen + Dual Input Philosophy
-- **S Pen Hardware Integration**:
-  - Pressure-sensitive smooth fountain/ballpoint pen, translucent under-ink highlighter (with straight-line snap), geometric shapes (Line, Arrow, Rectangle, Ellipse), Whole-Stroke & Precision Point Erasers, Freehand Lasso, and Laser Pointer.
-  - Ultra-low-latency dual-canvas pipeline (`desynchronized: true` + `pointerrawupdate` + `getCoalescedEvents()`).
-  - Battle-tested `StylusButtonLatch` supporting Samsung Galaxy Tab S9 air-hover barrel press, One UI split contact segments, tail erasers, and optional **Hover-Click Eraser Toggle** fallback.
-  - Preemptive hover palm rejection (`xnotes-pen-hover`): S Pen draws immediately while fingers scroll Obsidian natively at 120Hz.
-- **Lasso S Pen vs. Finger Separation**: S Pen lassoes ink and taps images; finger scrolls smoothly, 1-taps images to select/resize/crop/move, and taps Markdown text to edit without disturbing drawings.
-
-### 3. Dual Image Modes & Resizable Writing Spaces
-- **Push-Text (Inline Block) Images** & **Overlay (Floating) Images** from device gallery, clipboard paste, or vault picker.
-- 1-tap select (finger or S Pen), proportional corner resize, non-destructive interactive **Crop Modal**, Left/Center/Right alignment, vertical paragraph drag (carrying overlay strokes!), and **1-tap Push-Text ↔ Overlay conversion**.
-- **Anchored Resizable Writing Spaces**: Plain / Ruled / Grid / Dot patterns, drag-to-resize grip pill, `×` remove button, and automatic S Pen stroke capture.
-
-### 4. AI Markdown + LaTeX Suite, Format Bar & Style Presets
-- **AI Markdown Normalizer**: Auto-normalizes `\[...\]`, `\(...\)`, single-line `$$` in lists, TeX `%` comments, asymmetric `$ x^2$`, KaTeX aliases (`\lt`, `\gt`, `\impliedby`, `\ohm`, `\colon`, `\Box`, `\Diamond`, `\sout`, `\phase`, `\newline`), and `<br>` tags on paste — keeping code blocks, inline code, `\\`, and currency (`$5 and $10`) completely safe.
-- **Keyboard-Safe Floating Text Format Bar**: Never collapses the Android soft keyboard! Bold, Italic, Underline, Strike, Highlight, Inline Code, `$Math$`, `$$Display$$`, Headings (`H1–H6`), Text/Highlight colors, Alignment, Lists/Callouts, Font Scale `-`/`+`, 1-tap Paste AI MD, Writing Space, Images, Select All, Copy MD.
-- **Floating Customizable Text Style Presets Bar**: Tap to style the entire current line (without selecting text, preserving `#`/`-`/`>` prefixes!) or selection, with strict `"Default = leave unchanged"` semantics, plus full Create/Edit/Reorder/Delete/Reset modals.
-
-### 5. Paper Colors, Margins, Study Typography, TOC & Selective Export
-- **This Note / All Notes Paper Switcher**: White, Cream, Sepia, Mint, Slate Dark, OLED Black, or Custom color + Plain/Ruled/Grid/Dots pattern, with **paper-luminance auto-contrast** (crisp dark prose, callouts, and code chips on light paper even in Obsidian Dark Mode!).
-- **Margins & Study Typography**: Tight/Normal/Wide/Study margin presets + slider, line spacing (`1×–2×`), distinct Heading & MathJax Equation colors, virtual page dividers.
-- **Notewise/XNotes Floating Page-Jump Pill** (`current / total` + Go-to-Page dialog + Scale reset), **Auto-TOC Modal**, and **Selective Export** (page-range parser `2-5, 8`, Printable Vector-Annotated HTML/PDF, and High-Res PNG sheets).
+Annotate Markdown & LaTeX notes with your S Pen, insert push-text or floating images and resizable writing spaces, normalize AI-generated Markdown/LaTeX on paste, and keep **every drawing, circle, margin note, image, and writing space permanently locked to its exact text** with **zero drift** even when you add pages above it.
 
 ---
 
-## Building, Testing & Deploying
+## Key Features
+
+- **Drift-Free Flow Anchoring (Zero Drift Across Multi-Page Edits)**:
+  - Circle an equation, write margin notes, drop an image, or draw inside a writing space on Page 7 — then add 50 lines or paste pages on Page 3. Everything moves together with its exact anchored paragraph/word/equation and snaps back cleanly on Undo.
+  - Supports 5 anchor modes: `CHAR` (words & `$LaTeX$` formulas), `PARA` (left/right margin notes & overlay images), `INLINE_BLOCK` (Push-Text Images & Writing Spaces), `EMBED_IMAGE` (strokes drawn over native `![[image.png]]` embeds), and `FIXED` (unpinned toggle).
+  - Clean `.md` files — annotations are saved in sidecar JSON files (`.xnotes-studio/`) that follow note renames & deletes automatically.
+- **Samsung Galaxy Tab S9 S Pen & Dual Input**:
+  - Pressure-sensitive Pen, under-ink Highlighter (with straight-line snap), Shapes (Line, Arrow, Rectangle, Ellipse), Whole-Stroke & Precision Point Erasers, Freehand Lasso, and Laser Pointer.
+  - Low-latency dual-canvas rendering (`desynchronized` + `pointerrawupdate` + `getCoalescedEvents()`).
+  - S Pen side-button support (`Hold to Erase`, `Hover-Click Toggle Eraser`, or `Hold for Lasso`) + preemptive hover palm rejection (S Pen draws while fingers scroll Obsidian natively at 120Hz).
+  - Lasso S Pen vs. Finger separation: S Pen selects drawings; finger scrolls, 1-taps images to edit, and taps Markdown to type without disturbing ink.
+- **Dual Image Modes & Resizable Writing Spaces**:
+  - **Push-Text (Inline Block)** & **Overlay (Floating)** images from device gallery, clipboard, or vault picker — 1-tap select, proportional resize, non-destructive Crop modal, Left/Center/Right align, vertical paragraph drag (carrying overlay strokes), and 1-tap Push-Text ↔ Overlay conversion.
+  - **Writing Spaces** (Plain / Ruled / Grid / Dot) with drag-to-resize grip pill, `×` remove button, and automatic S Pen stroke capture.
+- **AI Markdown + LaTeX Power Suite & Floating Bars**:
+  - Auto-normalizes `\[...\]`, `\(...\)`, single-line `$$` in lists, `%` comments, asymmetric `$ x $`, KaTeX aliases (`\lt`, `\gt`, `\impliedby`, `\ohm`, `\colon`, `\Box`, `\Diamond`, `\sout`, `\phase`, `\newline`), and `<br>` tags on paste while protecting code blocks, `\\`, and currency.
+  - Keyboard-safe floating **Text Format Bar** & **Customizable Text Style Presets Bar** (1-tap line styling without selecting text; never closes the Android soft keyboard).
+- **Study Paper, Navigation & Selective Export**:
+  - **This Note / All Notes** Paper Color & Pattern switcher with paper-luminance auto-contrast (crisp dark prose, callouts, and code chips on White/Cream paper even in Dark Mode), Margins, Line Spacing (`1×–2×`), Heading & MathJax Equation colors, Floating **Page-Jump Pill** (`current / total` + Go-to-Page), Auto-TOC, and **Selective Export** (`2-5, 8` → printable vector HTML/PDF or PNG).
+
+---
+
+## How to Install
+
+### Option 1: Install via BRAT (Recommended for Galaxy Tab S9 Android & Desktop)
+
+The fastest way to install and get one-tap updates directly inside Obsidian on Android or Desktop:
+
+1. In Obsidian, go to **Settings → Community plugins** and turn off **Restricted mode**.
+2. Browse Community plugins, install **BRAT** (*Obsidian42 - BRAT*), and enable it.
+3. Open **Settings → BRAT** and tap **Add Beta plugin**.
+4. Paste this repository URL:
+   ```text
+   https://github.com/likhonmain/xnotes-studio
+   ```
+5. Tap **Add Plugin** — BRAT downloads `main.js`, `manifest.json`, and `styles.css` straight from the latest [GitHub Release](https://github.com/likhonmain/xnotes-studio/releases/latest) automatically.
+6. Go to **Settings → Community plugins** and toggle **XNotes Studio** **ON**.
+
+---
+
+### Option 2: Manual Install from the Release Page (Android Tablet & Desktop)
+
+1. Open the **[Latest Release](https://github.com/likhonmain/xnotes-studio/releases/latest)** page.
+2. Download the **3 plugin files** from **Assets**:
+   - `main.js`
+   - `manifest.json`
+   - `styles.css`
+3. Open your Obsidian vault folder (on Galaxy Tab S9 use **My Files** with **Show hidden system files** enabled):
+   ```text
+   <Your Vault>/.obsidian/plugins/xnotes-studio/
+   ```
+   *(Create the `plugins` and `xnotes-studio` folders if they do not exist yet.)*
+4. Copy `main.js`, `manifest.json`, and `styles.css` into that `xnotes-studio` folder.
+5. Restart Obsidian (or tap **Reload** in Community plugins), go to **Settings → Community plugins** (with Restricted mode turned off), and enable **XNotes Studio**.
+
+---
+
+### Recommended Settings for Galaxy Tab S9 + S Pen
+
+Open **Settings → XNotes Studio**:
+- **Finger draws ink**: `OFF` (S Pen draws; finger scrolls & edits Markdown smoothly)
+- **S Pen side-button action**: `Hold to Erase` (switch to `Hover-Click Toggle Eraser` if your Android WebView intercepts held barrel drags)
+- **Auto-anchor ink & images to text**: `ON`
+- **Annotation sidecar location**:
+  - `Hidden vault folder (.xnotes-studio)` — invisible in File Explorer; syncs with Syncthing, FolderSync, Drive, or Git
+  - `Visible vault folder (xnotes-annotations)` — also syncs with standard Obsidian Sync
+
+---
+
+## Building from Source
 
 ```powershell
-# Install dependencies
 npm install
-
-# Type-check & build production bundle (main.js)
-npm run build
-
-# Run automated Vitest unit & CM6 integration tests
-npm test
-
-# Deploy to local Desktop Obsidian vault
-npm run deploy
+npm run build   # Type-checks and bundles main.js
+npm test        # Runs Vitest unit & CodeMirror 6 integration tests
 ```
-
----
-
-## Installing on Samsung Galaxy Tab S9 (Obsidian Android)
-
-Copy these **3 files** from this repo:
-- `main.js`
-- `manifest.json`
-- `styles.css`
-
-Into your Obsidian vault on your Galaxy Tab S9 at:
-```text
-<Your Vault Folder>/.obsidian/plugins/xnotes-studio/
-```
-
-Then in Obsidian on your Galaxy Tab S9:
-1. Open **Settings → Community plugins** and ensure Restricted Mode is turned off.
-2. Enable **XNotes Studio**.
-3. (Optional) Under **Settings → XNotes Studio**, choose your preferred **S Pen side-button action** (`Hold to Erase` or `Hover-Click Toggle Eraser`) and **Sidecar storage location** (`Hidden vault folder (.xnotes-studio)` for Syncthing/Drive/FolderSync, or `Visible vault folder (xnotes-annotations)` for default Obsidian Sync).
