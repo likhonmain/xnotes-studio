@@ -1,10 +1,14 @@
 import {
   ChangeDesc,
+  Compartment,
   RangeSetBuilder,
   StateEffect,
   StateField,
   Text,
 } from "@codemirror/state";
+
+/** CodeMirror 6 compartment locking/unlocking Markdown editing while in Pen/Eraser/annotation modes. */
+export const xnotesEditableCompartment = new Compartment();
 import { Decoration, DecorationSet, EditorView, WidgetType } from "@codemirror/view";
 import {
   mapAnchorThroughChanges,

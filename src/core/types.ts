@@ -233,6 +233,7 @@ export interface XNotesSettings {
   eraserRadiusPx: number;
   fingerDraws: boolean;
   sideButtonAction: SideButtonAction;
+  sideButtonHoverErase: boolean;
   palmRejectionHoverMs: number;
   pressureSensitivity: boolean;
 

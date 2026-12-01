@@ -98,6 +98,7 @@ export const DEFAULT_SETTINGS: XNotesSettings = {
   eraserRadiusPx: 14,
   fingerDraws: false,
   sideButtonAction: "eraser-hold",
+  sideButtonHoverErase: false,
   palmRejectionHoverMs: 320,
   pressureSensitivity: true,
 

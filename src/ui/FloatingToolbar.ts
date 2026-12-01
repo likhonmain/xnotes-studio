@@ -524,6 +524,12 @@ export class FloatingToolbar {
         s.eraserRadiusPx,
         (v) => this.host.onUpdateSettings({ eraserRadiusPx: v })
       );
+      this.renderToggleRow(
+        pop,
+        "S Pen button erases while hovering",
+        s.sideButtonHoverErase,
+        (v) => this.host.onUpdateSettings({ sideButtonHoverErase: v })
+      );
       const clearBtn = pop.createEl("button", {
         cls: "clickable-icon xnotes-pop-danger-btn",
         text: "Clear all ink in this note",

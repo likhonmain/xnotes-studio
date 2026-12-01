@@ -55,9 +55,23 @@ export class XNotesSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("S Pen side-button erases while hovering")
+      .setDesc(
+        "Off (recommended): holding the S Pen button previews the eraser ring while hovering and erases when touching the screen. On: erases in mid-air without touching the screen."
+      )
+      .addToggle((t) =>
+        t
+          .setValue(this.host.settings.sideButtonHoverErase)
+          .onChange(async (v) => {
+            this.host.settings.sideButtonHoverErase = v;
+            await this.host.saveAndRefreshSettings();
+          })
+      );
+
+    new Setting(containerEl)
       .setName("Finger draws ink")
       .setDesc(
-        "Keep OFF on Galaxy Tab S9 so your S Pen draws while your finger scrolls and edits Markdown naturally."
+        "Keep OFF on Galaxy Tab S9 so your S Pen draws while your finger smoothly scrolls (Markdown editing is locked in all annotation modes; switch to Text mode T to edit Markdown)."
       )
       .addToggle((t) =>
         t.setValue(this.host.settings.fingerDraws).onChange(async (v) => {

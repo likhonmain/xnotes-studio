@@ -1,3 +1,4 @@
+import { Prec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { App, MarkdownView, Notice, TFile } from "obsidian";
 import {
@@ -106,6 +107,7 @@ import {
   InlineBlockCallbacks,
   registerViewDocChangeHandler,
   setInlineBlocksEffect,
+  xnotesEditableCompartment,
 } from "./InlineBlockWidgets";
 import { OverlayImageLayer } from "./OverlayImageLayer";
 
@@ -181,8 +183,11 @@ export class NoteController {
   private laserTrail: Array<{ x: number; y: number; alpha: number; ts: number }> = [];
   private laserRaf = 0;
 
-  // Hover palm-rejection state
+  // Hover palm-rejection & Markdown lock state
   private penHoverTimer = 0;
+  private stylusNear = false;
+  private lastStylusAt = 0;
+  private lastEditorLocked: boolean | null = null;
   // Tap-to-select tracker for unselected overlay images (preserves native finger scroll!)
   private overlayTapCandidate: {
     id: string;
@@ -221,6 +226,10 @@ export class NoteController {
   private boundOnTouchStart: (e: TouchEvent) => void;
   private boundOnTouchMove: (e: TouchEvent) => void;
   private boundOnTouchEnd: () => void;
+  private boundOnLockedClick: (e: MouseEvent) => void;
+  private boundOnFocusIn: (e: FocusEvent) => void;
+  private boundOnBeforeInput: (e: InputEvent) => void;
+  private boundOnSelectionChange: () => void;
   private boundOnContextMenu: (e: MouseEvent) => void;
   private boundOnKeyDown: (e: KeyboardEvent) => void;
   private boundOnKeyUp: (e: KeyboardEvent) => void;
@@ -233,6 +242,7 @@ export class NoteController {
     private readonly bridge: PluginBridge
   ) {
     this.stylusLatch = new StylusButtonLatch(() => {
+      this.syncStylusShield();
       if (!this.stylusLatch.held && this.activeMode !== "erase" && !this.fallbackErasing) {
         if (this.eraserCursor) {
           this.eraserCursor = null;
@@ -408,6 +418,15 @@ export class NoteController {
     this.boundOnTouchStart = (e) => this.handleTouchStart(e);
     this.boundOnTouchMove = (e) => this.handleTouchMove(e);
     this.boundOnTouchEnd = () => this.commitFallbackEraseIfNeeded();
+    this.boundOnLockedClick = (e) => {
+      if (this.isMarkdownLocked() && !this.isClickingPluginUi(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    this.boundOnFocusIn = (e) => this.handleLockedFocusIn(e);
+    this.boundOnBeforeInput = (e) => this.handleLockedBeforeInput(e);
+    this.boundOnSelectionChange = () => this.handleLockedSelectionChange();
     this.boundOnContextMenu = (e) => this.handleContextMenu(e);
     this.boundOnKeyDown = (e) => this.handleKeyDown(e);
     this.boundOnKeyUp = (e) => this.handleKeyUp(e);
@@ -451,6 +470,12 @@ export class NoteController {
     });
     contentHost.addEventListener("touchend", this.boundOnTouchEnd, { capture: true });
     contentHost.addEventListener("touchcancel", this.boundOnTouchEnd, { capture: true });
+    contentHost.addEventListener("click", this.boundOnLockedClick, { capture: true });
+    contentHost.addEventListener("focusin", this.boundOnFocusIn, { capture: true });
+    contentHost.addEventListener("beforeinput", this.boundOnBeforeInput as EventListener, {
+      capture: true,
+    });
+    document.addEventListener("selectionchange", this.boundOnSelectionChange);
     contentHost.addEventListener("contextmenu", this.boundOnContextMenu, {
       capture: true,
     });
@@ -529,25 +554,34 @@ export class NoteController {
         (changes, oldDoc, newDoc) => {
           if (!this.doc || !this.filePath) return;
           const parts: string[] = [`${oldDoc.length}->${newDoc.length}:${newDoc.lines}`];
+          let replacedSpanA = 0;
           changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+            replacedSpanA += toA - fromA;
             parts.push(`${fromA}-${toA}>${fromB}-${toB}`);
           });
           const sig = parts.join("|");
           if (this.store.claimDocMapping(this.filePath, sig)) {
-            const changed = mapDocAnchorsThroughChanges(
-              this.doc,
-              changes,
-              oldDoc,
-              newDoc
-            );
+            // Detect whole-document external replacement (e.g. AI agent / Obsidian Sync editing
+            // the .md file on disk while open) and run TextFingerprint reconciliation so drawings
+            // & images snap cleanly to their exact paragraphs instead of collapsing to pos 0!
+            const isBulkExternalReplace =
+              oldDoc.length > 40 && replacedSpanA >= oldDoc.length * 0.75;
+            const changed = isBulkExternalReplace
+              ? reconcileDocAnchors(this.doc, newDoc.toString())
+              : mapDocAnchorsThroughChanges(this.doc, changes, oldDoc, newDoc);
             if (changed) {
               this.store.scheduleSave(this.filePath);
+              if (isBulkExternalReplace) {
+                this.pushInlineBlocksToCM6();
+              }
             }
           }
           this.scheduleRender();
         }
       );
 
+      this.lastEditorLocked = null;
+      this.syncEditorLock();
       this.pushInlineBlocksToCM6();
     } else {
       this.cmView = null;
@@ -703,13 +737,137 @@ export class NoteController {
     applyPageStyleToView(this.view.contentEl, this.doc, settings);
   }
 
+  private isMarkdownLocked(): boolean {
+    const s = this.bridge.getSettings();
+    return s.activeTool !== "text";
+  }
+
+  /**
+   * Locks CodeMirror 6 & Reading View completely against hand/pen text editing,
+   * selection, keyboard popup, and Samsung S Pen Text Selection whenever any
+   * annotation/eraser tool is active (ONLY `text` mode allows editing Markdown!).
+   */
+  private syncEditorLock(): void {
+    const s = this.bridge.getSettings();
+    const locked = s.activeTool !== "text";
+    const host = this.view.contentEl;
+    host.toggleClass("xnotes-ink-locked", locked);
+    host.toggleClass("xnotes-tool-lasso", s.activeTool === "lasso");
+    host.toggleClass(
+      "xnotes-finger-draws",
+      locked && s.activeTool !== "lasso" && s.fingerDraws
+    );
+
+    if (this.cmView) {
+      if (this.lastEditorLocked !== locked) {
+        this.lastEditorLocked = locked;
+        try {
+          this.cmView.dispatch({
+            effects: xnotesEditableCompartment.reconfigure(
+              locked
+                ? [
+                    Prec.highest(EditorView.editable.of(false)),
+                    EditorView.contentAttributes.of({
+                      contenteditable: "false",
+                      inputmode: "none",
+                    }),
+                  ]
+                : [Prec.highest(EditorView.editable.of(true))]
+            ),
+          });
+        } catch {
+          // CM6 view may be detaching
+        }
+      }
+      // Mirror directly onto CM6 contentDOM so Android WebView IME / Samsung S Pen Text Select
+      // never sees contenteditable="true" in any annotation mode
+      if (locked) {
+        if (this.cmView.contentDOM.getAttribute("contenteditable") !== "false") {
+          this.cmView.contentDOM.setAttribute("contenteditable", "false");
+        }
+        this.cmView.contentDOM.setAttribute("inputmode", "none");
+      } else {
+        if (this.cmView.contentDOM.getAttribute("contenteditable") !== "true") {
+          this.cmView.contentDOM.setAttribute("contenteditable", "true");
+        }
+        this.cmView.contentDOM.removeAttribute("inputmode");
+      }
+    }
+
+    if (locked) {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        host.contains(active) &&
+        !this.isClickingPluginUi(active)
+      ) {
+        active.blur();
+      }
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && sel.anchorNode && host.contains(sel.anchorNode)) {
+        sel.removeAllRanges();
+      }
+    }
+  }
+
+  /**
+   * Keeps `.xnotes-live-canvas` as a non-selectable `pointer-events: auto; touch-action: none`
+   * hit-target shield while S Pen hovers/inks or side button is held, and clears it immediately
+   * for fingers so `.cm-scroller` stays at native 120Hz GPU scrolling!
+   */
+  private syncStylusShield(): void {
+    const s = this.bridge.getSettings();
+    const host = this.view.contentEl;
+    const shieldOn =
+      (this.stylusNear || this.stylusLatch.held || this.activePointerIsStylus) &&
+      (s.activeTool !== "text" || this.stylusLatch.held);
+    const activeOn = this.activePointerId !== null && this.activeMode !== null;
+
+    host.toggleClass("xnotes-pen-hover", shieldOn);
+    host.toggleClass("xnotes-ink-active", activeOn);
+    this.scrollEl?.classList.toggle("xnotes-pen-hover", shieldOn);
+    this.scrollEl?.classList.toggle("xnotes-ink-active", activeOn);
+  }
+
+  private handleLockedFocusIn(e: FocusEvent): void {
+    if (!this.isMarkdownLocked()) return;
+    const target = e.target;
+    if (
+      target instanceof HTMLElement &&
+      this.view.contentEl.contains(target) &&
+      !this.isClickingPluginUi(target)
+    ) {
+      target.blur();
+      window.getSelection()?.removeAllRanges();
+    }
+  }
+
+  private handleLockedBeforeInput(e: InputEvent): void {
+    if (!this.isMarkdownLocked()) return;
+    if (!this.isClickingPluginUi(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
+  private handleLockedSelectionChange(): void {
+    if (!this.isMarkdownLocked()) return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !sel.anchorNode) return;
+    if (!this.view.contentEl.contains(sel.anchorNode)) return;
+    const anchorEl =
+      sel.anchorNode instanceof HTMLElement
+        ? sel.anchorNode
+        : sel.anchorNode.parentElement;
+    if (anchorEl && this.isClickingPluginUi(anchorEl)) return;
+    sel.removeAllRanges();
+  }
+
   private syncChromeVisibility(): void {
     const s = this.bridge.getSettings();
     const toolbarOpen = s.toolbarVisible && !s.toolbarCollapsed;
     const inTextMode = s.activeTool === "text" && !this.isReadingMode;
-    const inLassoMode = s.activeTool === "lasso" && !this.isReadingMode;
-    const showTextBars =
-      toolbarOpen && (inTextMode || (inLassoMode && this.isEditorFocused()));
+    const showTextBars = toolbarOpen && inTextMode;
 
     const showFormat = s.showTextFormatBar && showTextBars;
     const showPresets = s.showTextPresetsBar && showTextBars;
@@ -722,6 +880,8 @@ export class NoteController {
     this.view.contentEl.toggleClass("xnotes-has-presets-bar", showPresets);
     this.pageIndicator.setVisible(s.showFloatingPageIndicator && s.toolbarVisible);
     this.headerToggleEl?.toggleClass("is-active", s.toolbarVisible);
+    this.syncEditorLock();
+    this.syncStylusShield();
     if (!s.toolbarVisible && (this.selectedIds.size > 0 || this.selectedInlineBlockId !== null)) {
       this.clearSelection();
     }
@@ -1108,11 +1268,15 @@ export class NoteController {
   }
 
   private armPenHoverPalmRejection(settings: XNotesSettings): void {
-    if (!this.scrollEl) return;
-    this.scrollEl.classList.add("xnotes-pen-hover");
+    this.stylusNear = true;
+    this.syncStylusShield();
     window.clearTimeout(this.penHoverTimer);
     this.penHoverTimer = window.setTimeout(() => {
-      this.scrollEl?.classList.remove("xnotes-pen-hover");
+      this.penHoverTimer = 0;
+      if (!this.activePointerIsStylus && !this.stylusLatch.held) {
+        this.stylusNear = false;
+        this.syncStylusShield();
+      }
     }, Math.max(150, settings.palmRejectionHoverMs));
   }
 
@@ -1181,10 +1345,12 @@ export class NoteController {
 
   private resetTransientStylusState(): void {
     this.stylusLatch.reset();
+    this.stylusNear = false;
     this.touchPtrs.clear();
     this.lastSideEraseClientXY = null;
     this.blackoutEraseStart = null;
     this.commitFallbackEraseIfNeeded();
+    this.syncStylusShield();
     if (this.eraserCursor && this.activeMode !== "erase") {
       this.eraserCursor = null;
       this.scheduleRender();
@@ -1212,27 +1378,42 @@ export class NoteController {
     if (e.pointerType === "touch") {
       if (e.type === "pointerdown") {
         this.touchPtrs.add(e.pointerId);
+        // Release lingering hover shield immediately when a finger starts scrolling after pen lift
+        if (
+          this.stylusNear &&
+          !this.activePointerIsStylus &&
+          !this.stylusLatch.held &&
+          !settings.fingerDraws &&
+          performance.now() - this.lastStylusAt > 60
+        ) {
+          this.stylusNear = false;
+          this.syncStylusShield();
+        }
       } else if (e.type === "pointerup" || e.type === "pointercancel") {
         this.touchPtrs.delete(e.pointerId);
       }
     }
 
     const stylus = isStylusEvent(e);
-    if (
-      stylus &&
-      e.type === "pointerout" &&
-      !e.relatedTarget &&
-      !this.activePointerIsStylus &&
-      e.buttons === 0
-    ) {
-      this.stylusLatch.reset();
-      this.hasPenXY = false;
-      this.commitFallbackEraseIfNeeded();
-      if (this.eraserCursor && this.activeMode !== "erase") {
-        this.eraserCursor = null;
-        this.scheduleRender();
+    if (stylus) {
+      this.lastStylusAt = performance.now();
+      if (
+        e.type === "pointerout" &&
+        !e.relatedTarget &&
+        !this.activePointerIsStylus &&
+        e.buttons === 0
+      ) {
+        this.stylusLatch.reset();
+        this.stylusNear = false;
+        this.hasPenXY = false;
+        this.commitFallbackEraseIfNeeded();
+        this.syncStylusShield();
+        if (this.eraserCursor && this.activeMode !== "erase") {
+          this.eraserCursor = null;
+          this.scheduleRender();
+        }
+        return;
       }
-      return;
     }
 
     if (e.pointerType !== "touch" || this.stylusLatch.held) {
@@ -1248,12 +1429,27 @@ export class NoteController {
     // Feed all standard pointer lifecycle events (never pointerrawupdate!) into StylusButtonLatch
     this.stylusLatch.onPointer(e, settings.sideButtonAction);
 
+    // Preemptively raise the non-selectable `<canvas>` touch-shield whenever S Pen approaches
+    // the note (so Samsung One UI WebView NEVER hits `.cm-content` when the pen touches glass!)
+    if (stylus) {
+      const overNote = this.isPointInContentHost(e.clientX, e.clientY, e.target);
+      const effNow = this.effectiveToolForEvent(e, settings);
+      if (overNote && (effNow !== "text" || this.stylusLatch.held)) {
+        this.armPenHoverPalmRejection(settings);
+      } else if (!overNote && !this.activePointerIsStylus && !this.stylusLatch.held) {
+        this.stylusNear = false;
+        this.syncStylusShield();
+      } else {
+        this.syncStylusShield();
+      }
+    }
+
     // Live hover eraser ring preview whenever S Pen side button (or Eraser tool) hovers over this note
     if (
       this.activePointerId === null &&
       stylus &&
       this.hasPenXY &&
-      !this.isReadingMode
+      (!this.isReadingMode || settings.enableInReadingView)
     ) {
       const eff = this.effectiveToolForEvent(e, settings);
       if (
@@ -1558,18 +1754,26 @@ export class NoteController {
     const tool = this.effectiveToolForEvent(e, settings);
     const stylus = isStylusEvent(e);
 
-    // Samsung Galaxy Tab S9: holding the S Pen side button while hovering (`pressure === 0`)
-    // emits `pointerdown` / `pointermove` with `isPenSideButtonRaw(e) === true` and often NEVER
-    // emits a second `pointerdown` when touching the glass. Engage eraser immediately on air hold!
-    const sideBtnAirHold =
+    // Hovering in air (`pressure === 0`):
+    // - By default (`sideButtonHoverErase === false`), holding the S Pen side button previews
+    //   the eraser ring cursor and raises the non-selectable `<canvas>` shield WITHOUT grabbing
+    //   `activePointerId` or accidentally erasing in mid-air — so touching glass starts a fresh,
+    //   uninterrupted contact erase without freezing!
+    // - When `sideButtonHoverErase === true`, allow erasing directly while hovering too.
+    const allowHoverErase =
       stylus &&
       e.pressure === 0 &&
       settings.sideButtonAction === "eraser-hold" &&
+      settings.sideButtonHoverErase &&
       isPenSideButtonRaw(e);
 
-    if (stylus && e.pressure === 0 && e.pointerType !== "eraser" && !sideBtnAirHold) {
-      if (tool !== "text") {
+    if (stylus && e.pressure === 0 && e.pointerType !== "eraser" && !allowHoverErase) {
+      if (tool !== "text" || this.stylusLatch.held) {
         this.armPenHoverPalmRejection(settings);
+      }
+      if (isPenSideButtonRaw(e) && !this.isClickingPluginUi(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
       }
       return;
     }
@@ -1595,9 +1799,12 @@ export class NoteController {
     }
 
     if (!this.shouldInterceptPointer(e, tool, settings)) {
-      // Check if user tapped an unselected overlay image (in Text, Lasso, or Pen finger mode):
-      // Do NOT preventDefault on down so finger drags scroll .cm-scroller natively at 120Hz!
-      if (!this.isClickingPluginUi(e.target)) {
+      // Only allow tapping unselected overlay images in Text or Lasso mode; in Pen/Eraser/etc.
+      // modes keep finger taps strictly scroll-only with zero Markdown or image interference!
+      if (
+        (tool === "text" || tool === "lasso") &&
+        !this.isClickingPluginUi(e.target)
+      ) {
         const provider = this.getActiveProvider();
         const tapPt = this.clientToContentPt(e.clientX, e.clientY);
         if (provider && tapPt) {
@@ -1613,8 +1820,9 @@ export class NoteController {
           }
         }
       }
-      // Finger in Lasso/Text mode: let Obsidian scroll/focus natively; update chrome visibility shortly
-      window.setTimeout(() => this.syncChromeVisibility(), 30);
+      if (tool === "text") {
+        window.setTimeout(() => this.syncChromeVisibility(), 30);
+      }
       return;
     }
 
@@ -1626,7 +1834,11 @@ export class NoteController {
 
     this.activePointerId = e.pointerId;
     this.activePointerIsStylus = stylus;
-    this.scrollEl?.classList.add("xnotes-ink-active");
+    if (stylus && this.scrollEl) {
+      // Immediately halt any momentum scroll so stylus contact lands on a still page
+      this.scrollEl.scrollTop = this.scrollEl.scrollTop;
+    }
+    this.syncStylusShield();
 
     if (tool === "pen" || tool === "highlighter") {
       this.clearSelection();
@@ -1765,11 +1977,14 @@ export class NoteController {
     }
 
     // 2. Start erasing/drawing directly on `pointermove` when physical contact (`pressure > 0`)
-    // or S Pen side-button hold (`isPenSideButtonRaw(e)`) begins without a fresh `pointerdown`!
+    // begins without a fresh `pointerdown` (e.g. Samsung One UI air-hover -> glass contact!),
+    // or during hover when `sideButtonHoverErase` is explicitly enabled!
     if (this.activePointerId === null && stylus) {
-      const sideBtnAirHold =
-        settings.sideButtonAction === "eraser-hold" && isPenSideButtonRaw(e);
-      if (e.pressure > 0 || sideBtnAirHold) {
+      const allowHoverErase =
+        settings.sideButtonAction === "eraser-hold" &&
+        settings.sideButtonHoverErase &&
+        isPenSideButtonRaw(e);
+      if (e.pressure > 0 || allowHoverErase) {
         const moveTool = this.effectiveToolForEvent(e, settings);
         if (
           moveTool !== "text" &&
@@ -1779,10 +1994,10 @@ export class NoteController {
           return;
         }
       }
-      // Pure idle air hover -> arm preemptive palm rejection (`touch-action: none`)
+      // Air hover -> raise non-selectable `<canvas>` shield BEFORE pen touches glass!
       if (e.pressure === 0) {
         const hoverTool = this.effectiveToolForEvent(e, settings);
-        if (hoverTool !== "text") {
+        if (hoverTool !== "text" || this.stylusLatch.held) {
           this.armPenHoverPalmRejection(settings);
         }
       }
@@ -1974,6 +2189,29 @@ export class NoteController {
       return;
     }
 
+    // If Samsung One UI cancelled an active stylus erase (e.g. proprietary 211/213/212 handoff),
+    // save the start XY so the next pointermove sweeps the erased path instead of freezing!
+    if (
+      e.type === "pointercancel" &&
+      this.activePointerIsStylus &&
+      this.activeMode === "erase"
+    ) {
+      const now = performance.now();
+      if (this.lastSideEraseClientXY) {
+        this.blackoutEraseStart = {
+          x: this.lastSideEraseClientXY.x,
+          y: this.lastSideEraseClientXY.y,
+          t: now,
+        };
+      } else if (this.hasPenXY) {
+        this.blackoutEraseStart = {
+          x: this.lastPenClientX,
+          y: this.lastPenClientY,
+          t: now,
+        };
+      }
+    }
+
     const stillHoverBtn =
       isStylusEvent(e) && (e.buttons & STYLUS_BTN_MASK) !== 0;
     this.finishActivePointer(e, stillHoverBtn);
@@ -1992,7 +2230,7 @@ export class NoteController {
     this.activeMode = null;
     this.lastSideEraseClientXY = null;
     this.fallbackErasing = false;
-    this.scrollEl?.classList.remove("xnotes-ink-active");
+    this.syncStylusShield();
 
     if (wasStylus && notifyLatchEndContact) {
       this.stylusLatch.endContact(keepHoverBtn);
@@ -3691,6 +3929,14 @@ export class NoteController {
     });
     contentHost.removeEventListener("touchend", this.boundOnTouchEnd, { capture: true });
     contentHost.removeEventListener("touchcancel", this.boundOnTouchEnd, { capture: true });
+    contentHost.removeEventListener("click", this.boundOnLockedClick, { capture: true });
+    contentHost.removeEventListener("focusin", this.boundOnFocusIn, { capture: true });
+    contentHost.removeEventListener(
+      "beforeinput",
+      this.boundOnBeforeInput as EventListener,
+      { capture: true }
+    );
+    document.removeEventListener("selectionchange", this.boundOnSelectionChange);
     contentHost.removeEventListener("contextmenu", this.boundOnContextMenu, {
       capture: true,
     });
@@ -3698,15 +3944,22 @@ export class NoteController {
       capture: true,
     });
 
-    // Clear CM6 decorations cleanly
+    // Clear CM6 decorations & restore editable state cleanly
     if (this.cmView) {
       try {
+        this.cmView.contentDOM.setAttribute("contenteditable", "true");
+        this.cmView.contentDOM.removeAttribute("inputmode");
         this.cmView.dispatch({
-          effects: setInlineBlocksEffect.of({
-            blocks: [],
-            selectedId: null,
-            callbacks: null,
-          }),
+          effects: [
+            xnotesEditableCompartment.reconfigure(
+              Prec.highest(EditorView.editable.of(true))
+            ),
+            setInlineBlocksEffect.of({
+              blocks: [],
+              selectedId: null,
+              callbacks: null,
+            }),
+          ],
         });
       } catch {
         // View may already be destroyed
@@ -3726,7 +3979,12 @@ export class NoteController {
     contentHost.classList.remove(
       "xnotes-managed-view",
       "xnotes-has-toolbar",
-      "xnotes-has-presets-bar"
+      "xnotes-has-presets-bar",
+      "xnotes-ink-locked",
+      "xnotes-tool-lasso",
+      "xnotes-finger-draws",
+      "xnotes-pen-hover",
+      "xnotes-ink-active"
     );
   }
 }

@@ -11,6 +11,7 @@ import { ToolId, XNotesSettings } from "./core/types";
 import {
   getViewDocChangeHandler,
   inlineBlocksField,
+  xnotesEditableCompartment,
 } from "./editor/InlineBlockWidgets";
 import { NoteController } from "./editor/NoteController";
 import { GoToPageModal } from "./ui/FloatingPageIndicator";
@@ -61,7 +62,11 @@ export default class XNotesStudioPlugin extends Plugin {
       }
     );
 
-    this.registerEditorExtension([inlineBlocksField, syncPlugin]);
+    this.registerEditorExtension([
+      xnotesEditableCompartment.of(EditorView.editable.of(true)),
+      inlineBlocksField,
+      syncPlugin,
+    ]);
 
     // 2. Register Reading View post-processor stamping exact source line ranges
     this.registerMarkdownPostProcessor((el, ctx) => {

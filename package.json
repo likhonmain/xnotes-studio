@@ -1,6 +1,6 @@
 {
   "name": "xnotes-studio",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "XNotes-style S Pen handwriting, drift-free flow-anchored annotations & images, writing spaces, AI Markdown/LaTeX tools, and study typography for Obsidian (Android Tablet + Desktop).",
   "main": "main.js",
   "scripts": {

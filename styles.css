@@ -18,12 +18,65 @@
   display: none !important;
 }
 
-/* --- S Pen Palm Rejection (ONLY while S Pen hovers or actively inks!) --- */
+/* --- S Pen Palm Rejection & Dynamic Canvas Touch-Shield --- */
 .xnotes-pen-hover,
 .xnotes-ink-active {
   touch-action: none !important;
   -webkit-user-select: none !important;
   user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+
+/* --- Complete Markdown Editor Lock in ALL Annotation Modes (Pen / Highlighter / Shapes / Eraser / Lasso / Laser) ---
+ * Keeps `.cm-scroller` / `.markdown-preview-view` at native 120Hz GPU `touch-action: pan-x pan-y`
+ * for effortless finger scrolling, while making all text, headings, math, inline title, and
+ * properties non-interactive & non-selectable so neither finger nor S Pen can accidentally focus
+ * the editor, unfold Live Preview Markdown, pop up the keyboard, or trigger Samsung S Pen Text Select!
+ */
+.xnotes-managed-view.xnotes-ink-locked .cm-scroller,
+.xnotes-managed-view.xnotes-ink-locked .cm-sizer,
+.xnotes-managed-view.xnotes-ink-locked .cm-contentContainer,
+.xnotes-managed-view.xnotes-ink-locked .markdown-preview-view {
+  pointer-events: auto !important;
+  touch-action: pan-x pan-y !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+  caret-color: transparent !important;
+}
+
+.xnotes-managed-view.xnotes-ink-locked.xnotes-pen-hover .cm-scroller,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-ink-active .cm-scroller,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-finger-draws .cm-scroller,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-pen-hover .markdown-preview-view,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-ink-active .markdown-preview-view,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-finger-draws .markdown-preview-view {
+  touch-action: none !important;
+}
+
+.xnotes-managed-view.xnotes-ink-locked .cm-content,
+.xnotes-managed-view.xnotes-ink-locked .cm-content *,
+.xnotes-managed-view.xnotes-ink-locked .inline-title,
+.xnotes-managed-view.xnotes-ink-locked .metadata-container,
+.xnotes-managed-view.xnotes-ink-locked .metadata-container *,
+.xnotes-managed-view.xnotes-ink-locked .markdown-preview-sizer,
+.xnotes-managed-view.xnotes-ink-locked .markdown-preview-sizer * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+  pointer-events: none !important;
+  caret-color: transparent !important;
+}
+
+/* Keep writing-space grips/delete buttons interactive, and Push-Text images interactive in Lasso mode */
+.xnotes-managed-view.xnotes-ink-locked .xnotes-ws-resize-grip,
+.xnotes-managed-view.xnotes-ink-locked .xnotes-ws-delete-btn,
+.xnotes-managed-view.xnotes-ink-locked .xnotes-ws-delete-btn *,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-tool-lasso .xnotes-inline-image-box,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-tool-lasso .xnotes-inline-image-box .xnotes-img-handle,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-tool-lasso .xnotes-inline-image-box .xnotes-img-move-pill,
+.xnotes-managed-view.xnotes-ink-locked.xnotes-tool-lasso .xnotes-inline-image-box .xnotes-img-move-pill * {
+  pointer-events: auto !important;
 }
 
 /* --- Viewport-Pinned Dual Canvas & Floating Overlay Image Stage --- */
@@ -33,6 +86,21 @@
   pointer-events: none;
   overflow: hidden;
   z-index: 25;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Activate non-selectable `<canvas>` hit-target shield while S Pen hovers/inks or fingerDraws is ON.
+ * Prevents Samsung One UI Android WebView from ever hitting text underneath during S Pen button hold! */
+.xnotes-managed-view.xnotes-pen-hover .xnotes-live-canvas,
+.xnotes-managed-view.xnotes-ink-active .xnotes-live-canvas,
+.xnotes-managed-view.xnotes-finger-draws .xnotes-live-canvas {
+  pointer-events: auto !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
 }
 
 .xnotes-ink-canvas {
@@ -56,6 +124,12 @@
   inset: 0;
   pointer-events: none;
   z-index: 1;
+}
+
+/* In Text & Lasso modes keep selected overlay image handles cleanly above the live canvas */
+.xnotes-managed-view.xnotes-tool-lasso .xnotes-overlay-img-layer,
+.xnotes-managed-view:not(.xnotes-ink-locked) .xnotes-overlay-img-layer {
+  z-index: 4;
 }
 
 /* --- Floating Overlay Images --- */
